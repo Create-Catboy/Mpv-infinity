@@ -9,7 +9,12 @@ package app.infinity.mpvz.ui.browser.dialogs
 
 import app.infinity.mpvz.presentation.components.playerGlassOverlay
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,8 +118,14 @@ fun AddToPlaylistDialog(
     return
   }
 
+  val isDarkDialog = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val dialogGlassFill = if (isDarkDialog) Color(0xFF161820).copy(alpha = 0.90f) else Color(0xFFF6F7FB).copy(alpha = 0.94f)
+  val dialogGlassBorder = if (isDarkDialog) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
+
   AlertDialog(
-    modifier = modifier.playerGlassOverlay(),
+    modifier = modifier.playerGlassOverlay()
+      .background(dialogGlassFill, MaterialTheme.shapes.extraLarge)
+      .border(1.dp, dialogGlassBorder, MaterialTheme.shapes.extraLarge),
     containerColor = androidx.compose.ui.graphics.Color.Transparent,
     tonalElevation = 0.dp,
     onDismissRequest = onDismiss,
@@ -144,23 +155,6 @@ fun AddToPlaylistDialog(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        // Show video / song count
-        Text(
-          text = stringResource(
-            app.infinity.mpvz.R.string.playlist_actions_add_title,
-            videos.size,
-            if (isAudio) stringResource(
-              if (videos.size == 1) app.infinity.mpvz.R.string.playlist_actions_media_song
-              else app.infinity.mpvz.R.string.playlist_actions_media_songs,
-            ) else stringResource(
-              if (videos.size == 1) app.infinity.mpvz.R.string.playlist_actions_media_video
-              else app.infinity.mpvz.R.string.playlist_actions_media_videos,
-            ),
-          ),
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         // Create new playlist button
         OutlinedButton(
           onClick = { showCreateDialog = true },
@@ -269,6 +263,7 @@ private fun PlaylistItemCard(
   option: PlaylistOption,
   onClick: () -> Unit,
 ) {
+  val isDarkCard = MaterialTheme.colorScheme.background.luminance() < 0.5f
   Card(
     modifier =
       Modifier
@@ -277,9 +272,13 @@ private fun PlaylistItemCard(
         .clip(AppShapeScale.medium)
         .clickable(onClick = onClick),
     shape = AppShapeScale.medium,
+    border = BorderStroke(
+      0.75.dp,
+      if (isDarkCard) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
+    ),
     colors =
       CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        containerColor = if (isDarkCard) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f),
       ),
   ) {
     Row(

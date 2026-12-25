@@ -3817,6 +3817,10 @@ class PlayerActivity :
 
 
     runCatching {
+      nativeEngineOrNull()?.onEnded = null
+      nativeEngineOrNull()?.onPlaybackError = null
+    }
+    runCatching {
       mediaLoadJob?.cancel()
       cancelPlaybackLoadRecovery()
       if (::castPlaybackController.isInitialized) castPlaybackController.release()

@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,8 +72,20 @@ fun QuickPlayMenuVisibilityEffect(available: Boolean, onClose: () -> Unit) {
 
 /** Shared surface used by both the standalone and menu Quick Play FABs. */
 @Composable
-fun Modifier.quickPlayFabSurface(): Modifier =
-  settingsGlassSurface(cornerRadius = 20.dp)
+fun Modifier.quickPlayFabSurface(): Modifier {
+  val appearance = koinInject<AppearancePreferences>()
+  val glass by appearance.liquidGlassSurfaces.collectAsState()
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val shape = RoundedCornerShape(20.dp)
+  return if (glass && !isDark) {
+    this
+      .shadow(4.dp, shape, clip = false)
+      .border(0.75.dp, app.infinity.mpvz.ui.theme.CleanFrostedGlassPolicy.LightOuterStroke, shape)
+      .settingsGlassSurface(cornerRadius = 20.dp)
+  } else {
+    settingsGlassSurface(cornerRadius = 20.dp)
+  }
+}
 
 /** Resolve composition locals now; the FAB invokes its progress callback outside composition. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -81,7 +95,7 @@ fun quickPlayFabContainerColor(): (Float) -> Color {
   val glass by appearance.liquidGlassSurfaces.collectAsState()
   val original = ToggleFloatingActionButtonDefaults.containerColor()
   val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-  val lightGlassFill = MaterialTheme.colorScheme.surfaceContainerHigh
+  val lightGlassFill = Color.White.copy(alpha = 0.90f)
   return if (glass) {
     if (isDark) { _: Float -> Color.Transparent } else { _: Float -> lightGlassFill }
   } else {

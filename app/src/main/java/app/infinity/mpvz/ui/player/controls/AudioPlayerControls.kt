@@ -1558,7 +1558,8 @@ fun AudioPlayerControls(
       !showInPlaceLyrics &&
       !isStandbyActive &&
       (albumArtBitmap != null || MusicArtworkPolicy.isRemoteArtworkUrl(currentArtworkUri) || currentAudioPresentation?.motionArtwork != null)
-  val immersiveHeaderContentColor = Color.White
+  val isDarkPlayerSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val immersiveHeaderContentColor = if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface
   val standbyVisualizerBoundary = isStandbyActive && isPortrait && showVisualizer
   val visualizerUsesFullTopAndSides = edgeToEdgeVisualizer || standbyVisualizerBoundary
   val controlsSidePadding = if (edgeToEdgeVisualizer) 16.dp else 0.dp
@@ -2070,12 +2071,32 @@ fun AudioPlayerControls(
       if (collapsedAudioBadgeLabel.isNotBlank()) {
         // mpvrx-style: the ∞ mark only appears when the file is actually lossless;
         // lossy songs show just the codec/label chip.
+        val badgeFill = if (liquidGlassSurfaces) {
+          MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkPlayerSurface) 0.22f else 0.14f)
+        } else {
+          MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)
+        }
+        val badgeBorder = if (liquidGlassSurfaces) {
+          BorderStroke(
+            0.85.dp,
+            Brush.verticalGradient(
+              listOf(
+                Color.White.copy(alpha = if (isDarkPlayerSurface) 0.34f else 0.65f),
+                MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkPlayerSurface) 0.28f else 0.24f),
+              ),
+            ),
+          )
+        } else {
+          BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
         Surface(
-          shape = RoundedCornerShape(6.dp),
-          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+          shape = RoundedCornerShape(8.dp),
+          color = badgeFill,
+          border = badgeBorder,
           modifier =
-            Modifier.clickable(
+            Modifier
+              .playerGlassPane(enabled = liquidGlassSurfaces, cornerRadius = 8.dp)
+              .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
             ) {
@@ -2677,7 +2698,7 @@ fun AudioPlayerControls(
         skipSegments = persistentListOf(),
         paused = isPaused,
         seekbarStyle = seekbarStyle,
-        glassTrackEnabled = false,
+        glassTrackEnabled = liquidGlassSurfaces,
         showWavyVisualizer = audioWavySeekbar,
         waveFeatures = if (audioWavySeekbar) visualizerFeatures else null,
         wavePalette = visualizerPalette,
@@ -2815,7 +2836,7 @@ fun AudioPlayerControls(
           AnimatedIcon(
             imageVector = if (isPlaying) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
             contentDescription = stringResource(if (isPlaying) R.string.audiobook_pause else R.string.ui_play),
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = if (liquidGlassSurfaces) (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface) else MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(if (isPortrait || isTablet) 34.dp else 28.dp),
           )
         }
@@ -2889,7 +2910,7 @@ fun AudioPlayerControls(
           AnimatedIcon(
             imageVector = if (isPlaying) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
             contentDescription = stringResource(if (isPlaying) R.string.audiobook_pause else R.string.ui_play),
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = if (liquidGlassSurfaces) (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface) else MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(28.dp),
           )
         }
@@ -3842,24 +3863,46 @@ private fun ExpressiveTransportSideButton(
     animationSpec = cornerSpec,
     label = "transportSideCorner",
   )
+  val isDarkGlass = MaterialTheme.colorScheme.background.luminance() < 0.5f
   val containerColor by animateColorAsState(
     targetValue =
-      when {
-        // A disabled button dims as a whole, not just its icon.
-        !enabled -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
-        active -> MaterialTheme.colorScheme.primaryContainer
-        pressed -> MaterialTheme.colorScheme.secondaryContainer
-        else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+      if (liquidGlassSurfaces) {
+        when {
+          !enabled -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.16f)
+          active -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkGlass) 0.38f else 0.24f)
+          pressed -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDarkGlass) 0.44f else 0.54f)
+          else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (isDarkGlass) 0.28f else 0.38f)
+        }
+      } else {
+        when {
+          // A disabled button dims as a whole, not just its icon.
+          !enabled -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.38f)
+          active -> MaterialTheme.colorScheme.primaryContainer
+          pressed -> MaterialTheme.colorScheme.secondaryContainer
+          else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+        }
       },
     animationSpec = if (reducedMotion) snap() else AppMotion.Effect.Color,
     label = "transportSideColor",
   )
   val shape = RoundedCornerShape(cornerRadius)
+  val glassBorder = if (liquidGlassSurfaces) {
+    BorderStroke(
+      0.85.dp,
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = if (isDarkGlass) (if (active) 0.42f else 0.26f) else 0.72f),
+          if (isDarkGlass) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.10f),
+        ),
+      ),
+    )
+  } else null
 
   Surface(
     onClick = onClick,
     shape = shape,
     color = containerColor,
+    border = glassBorder,
     enabled = enabled,
     interactionSource = interactionSource,
     modifier =
@@ -3902,11 +3945,36 @@ private fun ExpressivePlayPauseButton(
   )
   val shape = RoundedCornerShape(cornerRadius)
 
+  val isDarkPlayGlass = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val playContainerColor = if (playLiquidGlass) {
+    MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkPlayGlass) 0.42f else 0.30f)
+  } else {
+    MaterialTheme.colorScheme.primary
+  }
+  val playBorder = if (playLiquidGlass) {
+    BorderStroke(
+      1.dp,
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = if (isDarkPlayGlass) 0.48f else 0.78f),
+          MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkPlayGlass) 0.28f else 0.35f),
+        ),
+      ),
+    )
+  } else null
+  val playContentTint = if (playLiquidGlass) {
+    if (isDarkPlayGlass) Color.White else MaterialTheme.colorScheme.onSurface
+  } else {
+    MaterialTheme.colorScheme.onPrimary
+  }
+
   Surface(
     onClick = onClick,
     shape = shape,
-    color = MaterialTheme.colorScheme.primary,
-    shadowElevation = 6.dp,
+    color = playContainerColor,
+    contentColor = playContentTint,
+    border = playBorder,
+    shadowElevation = if (playLiquidGlass) 2.dp else 6.dp,
     interactionSource = interactionSource,
     modifier =
       modifier
@@ -3988,12 +4056,23 @@ private fun RowScope.ExpressiveConnectedBarButton(
     animationSpec = weightSpec,
     label = "connectedWeight",
   )
+  val connGlassPrefs = koinInject<AppearancePreferences>()
+  val connLiquidGlass by connGlassPrefs.liquidGlassSurfaces.collectAsState()
+  val isDarkConnGlass = MaterialTheme.colorScheme.background.luminance() < 0.5f
   val containerColor by animateColorAsState(
     targetValue =
-      when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-        selected -> MaterialTheme.colorScheme.secondaryContainer
-        else -> ambientContainer
+      if (connLiquidGlass) {
+        when {
+          !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
+          selected -> MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkConnGlass) 0.38f else 0.24f)
+          else -> ambientContainer.copy(alpha = if (isDarkConnGlass) 0.30f else 0.36f)
+        }
+      } else {
+        when {
+          !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+          selected -> MaterialTheme.colorScheme.secondaryContainer
+          else -> ambientContainer
+        }
       },
     animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else AppMotion.Effect.Color,
     label = "connectedContainerColor",
@@ -4002,7 +4081,9 @@ private fun RowScope.ExpressiveConnectedBarButton(
     targetValue =
       when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        connLiquidGlass && selected -> if (isDarkConnGlass) Color.White else MaterialTheme.colorScheme.primary
         selected -> MaterialTheme.colorScheme.onSecondaryContainer
+        connLiquidGlass -> if (isDarkConnGlass) Color.White.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
       },
     animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else AppMotion.Effect.Color,
@@ -4024,7 +4105,22 @@ private fun RowScope.ExpressiveConnectedBarButton(
         .tvFocusHighlight(shape, enabled = enabled, focusedScale = 1.06f)
         .appPressFeedback(interactionSource, enabled, pressedScale = 0.92f, reduceMotion = reducedMotion)
         .clip(shape)
+        .playerGlassPane(enabled = connLiquidGlass, cornerRadius = 14.dp)
         .background(containerColor)
+        .then(
+          if (connLiquidGlass) {
+            Modifier.border(
+              0.85.dp,
+              Brush.verticalGradient(
+                listOf(
+                  Color.White.copy(alpha = if (isDarkConnGlass) (if (selected) 0.42f else 0.24f) else 0.70f),
+                  if (isDarkConnGlass) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.10f),
+                ),
+              ),
+              shape,
+            )
+          } else Modifier,
+        )
         .then(
           if (onLongClick != null) {
             Modifier.combinedClickable(

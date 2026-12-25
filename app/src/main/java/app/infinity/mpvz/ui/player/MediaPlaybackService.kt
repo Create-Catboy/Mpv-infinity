@@ -1805,6 +1805,10 @@ class MediaPlaybackService :
               LocalEmbeddedArtwork.resolveKey(this@MediaPlaybackService, it)
             }?.let {
               EmbeddedArtworkResolver.decodeArtworkUri(this@MediaPlaybackService, it)
+            } ?: if (!item.isDefinitelyAudioOnly()) {
+              extractVideoNotificationThumbnail(cleanPath ?: sourceStr)
+            } else {
+              null
             }
           }
         } ?: return@launch
@@ -2456,57 +2460,65 @@ class MediaPlaybackService :
 
   private var lastNativeThumbnailUri: String? = null
 
+  private fun extractVideoNotificationThumbnail(uri: String): Bitmap? {
+    if (uri.isBlank() || uri.startsWith("http://") || uri.startsWith("https://")) return null
+    return runCatching {
+      val filePath = when {
+        uri.startsWith("file://") -> android.net.Uri.parse(uri).path
+        !uri.startsWith("content://") -> uri
+        else -> null
+      }
+      if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        if (uri.startsWith("content://")) {
+          runCatching {
+            contentResolver.loadThumbnail(android.net.Uri.parse(uri), android.util.Size(512, 512), null)
+          }.getOrNull()?.let { return@runCatching it }
+        } else if (!filePath.isNullOrBlank()) {
+          runCatching {
+            android.media.ThumbnailUtils.createVideoThumbnail(java.io.File(filePath), android.util.Size(512, 512), null)
+          }.getOrNull()?.let { return@runCatching it }
+        }
+      }
+      val retriever = android.media.MediaMetadataRetriever()
+      try {
+        if (uri.startsWith("content://") || uri.startsWith("file://")) {
+          retriever.setDataSource(this@MediaPlaybackService, android.net.Uri.parse(uri))
+        } else {
+          retriever.setDataSource(uri)
+        }
+        val rawFrame =
+          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+            runCatching {
+              retriever.getScaledFrameAtTime(5_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
+            }.getOrNull()
+              ?: runCatching {
+                retriever.getScaledFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
+              }.getOrNull()
+              ?: retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+              ?: retriever.getFrameAtTime(-1L)
+          } else {
+            retriever.getFrameAtTime(5_000_000L) ?: retriever.getFrameAtTime(0L) ?: retriever.getFrameAtTime(-1L)
+          }
+        val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        if (rawFrame != null && rotation != 0) {
+          val matrix = android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }
+          val rotated = Bitmap.createBitmap(rawFrame, 0, 0, rawFrame.width, rawFrame.height, matrix, true)
+          if (rotated !== rawFrame) rawFrame.recycle()
+          rotated
+        } else {
+          rawFrame
+        }
+      } finally {
+        runCatching { retriever.release() }
+      }
+    }.getOrNull()
+  }
+
   private fun loadNativeNotificationThumbnail(uri: String) {
     if (uri.isBlank() || uri == lastNativeThumbnailUri) return
     lastNativeThumbnailUri = uri
     serviceScope.launch(Dispatchers.IO) {
-      val bitmap = runCatching {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-          if (uri.startsWith("content://")) {
-            runCatching {
-              contentResolver.loadThumbnail(android.net.Uri.parse(uri), android.util.Size(512, 512), null)
-            }.getOrNull()?.let { return@runCatching it }
-          } else if (!uri.startsWith("http://") && !uri.startsWith("https://") && !uri.startsWith("file://")) {
-            runCatching {
-              android.media.ThumbnailUtils.createVideoThumbnail(java.io.File(uri), android.util.Size(512, 512), null)
-            }.getOrNull()?.let { return@runCatching it }
-          }
-        }
-        val retriever = android.media.MediaMetadataRetriever()
-        try {
-          if (uri.startsWith("content://") || uri.startsWith("file://")) {
-            retriever.setDataSource(this@MediaPlaybackService, android.net.Uri.parse(uri))
-          } else if (!uri.startsWith("http://") && !uri.startsWith("https://")) {
-            retriever.setDataSource(uri)
-          } else {
-            return@runCatching null
-          }
-          val rawFrame =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-              runCatching {
-                retriever.getScaledFrameAtTime(5_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
-              }.getOrNull()
-                ?: runCatching {
-                  retriever.getScaledFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
-                }.getOrNull()
-                ?: retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                ?: retriever.getFrameAtTime(-1L)
-            } else {
-              retriever.getFrameAtTime(5_000_000L) ?: retriever.getFrameAtTime(0L) ?: retriever.getFrameAtTime(-1L)
-            }
-          val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-          if (rawFrame != null && rotation != 0) {
-            val matrix = android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }
-            val rotated = Bitmap.createBitmap(rawFrame, 0, 0, rawFrame.width, rawFrame.height, matrix, true)
-            if (rotated !== rawFrame) rawFrame.recycle()
-            rotated
-          } else {
-            rawFrame
-          }
-        } finally {
-          runCatching { retriever.release() }
-        }
-      }.getOrNull() ?: return@launch
+      val bitmap = extractVideoNotificationThumbnail(uri) ?: return@launch
       withContext(Dispatchers.Main) {
         if (lastNativeThumbnailUri != uri || !isNativeRendererOwner()) {
           bitmap.recycle()

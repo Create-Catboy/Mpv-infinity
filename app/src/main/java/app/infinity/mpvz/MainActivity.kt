@@ -720,7 +720,14 @@ class MainActivity : AppCompatActivity() {
                 val isNavBarOnScreen = NavigationBarState.isNavBarVisible
                 val navBarLeft = if (NavigationBarState.navbarLeftOffset > 0.dp) NavigationBarState.navbarLeftOffset else 16.dp
                 val navBarWidth = if (NavigationBarState.navbarWidth > 0.dp) NavigationBarState.navbarWidth else 320.dp
-                val startPadding = if (isNavBarOnScreen) (navBarLeft + navBarWidth + 12.dp) else 12.dp
+                val isLandscapeRailActive = !isPortrait && !isTablet &&
+                  !NavigationBarState.shouldHideNavigationBar &&
+                  !NavigationBarState.isPermissionDenied
+                val startPadding = when {
+                  isLandscapeRailActive -> 98.dp
+                  isNavBarOnScreen -> (navBarLeft + navBarWidth + 12.dp)
+                  else -> 12.dp
+                }
                 val bottomPadding = if (NavigationBarState.isInSelectionMode) {
                   NavigationBarState.selectionBarClearance
                 } else {

@@ -898,10 +898,11 @@ internal fun Modifier.browserGlassPane(
           // Until the popup producer records its first frame (or when it cannot), a popup pane
           // frosts the route content instead of painting the flat no-scene film. The popup window
           // is never inside the recorded route tree, so this cannot sample itself.
-          val frostScene = if (!popupSceneReady && popupWindow && routeScene != null) routeScene else scene
+          val frostScene = if (!popupSceneReady && popupWindow && routeScene != null && !routeScene.isFlatStaticSolid) routeScene else scene
           val bounds = frostScene?.stripBounds
           val hasScene = frostScene != null && bounds != null && bounds.width > 0f && bounds.height > 0f &&
             GlassScenePolicy.canDrawRecordedScene(frostScene.isRecording, frostScene.hasValidDisplayList)
+          val drewBackdrop = hasScene && !frostScene!!.isFlatStaticSolid
           if (!hasScene && popupWindow && app.infinity.mpvz.BuildConfig.DEBUG && !sceneMissLogged[0]) {
             sceneMissLogged[0] = true
             android.util.Log.d(
@@ -959,7 +960,7 @@ internal fun Modifier.browserGlassPane(
               )
             } else {
               val fastAlpha = CleanFrostedGlassPolicy.scrimAlpha(
-                darkTheme = darkTheme, selected = selected, hasScene = hasScene, regular = regular, opacity = film,
+                darkTheme = darkTheme, selected = selected, hasScene = drewBackdrop, regular = regular, opacity = film,
               )
               drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = fastCorner)
               if (floating && fastStroke != null) {

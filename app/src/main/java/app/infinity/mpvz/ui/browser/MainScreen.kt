@@ -42,6 +42,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -952,48 +956,97 @@ private fun LandscapeNavigationRail(
   selectedTab: MainScreen.MainTab,
   onTabSelected: (MainScreen.MainTab) -> Unit,
 ) {
-  androidx.compose.material3.NavigationRail(
-    containerColor = MaterialTheme.colorScheme.background,
-    modifier = Modifier.navigationBarsPadding(),
+  val appearance = koinInject<AppearancePreferences>()
+  val liquidGlassSurfaces by appearance.liquidGlassSurfaces.collectAsState()
+  val glassOpacity by appearance.glassSurfaceOpacity.collectAsState()
+  val glassHighlight by appearance.glassSurfaceHighlight.collectAsState()
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val activePillFill = if (liquidGlassSurfaces) {
+    if (isDark) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+  } else {
+    MaterialTheme.colorScheme.secondaryContainer
+  }
+  val activePillBorder = if (liquidGlassSurfaces) {
+    if (isDark) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+  } else {
+    Color.Transparent
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxHeight()
+      .navigationBarsPadding()
+      .padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+    contentAlignment = Alignment.Center,
   ) {
-    visibleTabs.forEach { tab ->
-      val isSelected = tab == selectedTab
-      val labelText = when (tab) {
-        MainScreen.MainTab.HOME -> stringResource(R.string.ui_home)
-        MainScreen.MainTab.MUSIC -> stringResource(R.string.ui_music)
-        MainScreen.MainTab.RECENTS -> stringResource(R.string.ui_recents)
-        MainScreen.MainTab.PLAYLISTS -> stringResource(R.string.ui_playlists)
-        MainScreen.MainTab.NETWORK -> stringResource(R.string.ui_network)
-        MainScreen.MainTab.JELLYFIN -> stringResource(R.string.ui_jellyfin)
-        MainScreen.MainTab.NAVIDROME -> stringResource(R.string.pref_navidrome_title)
-        MainScreen.MainTab.AUDIOBOOKS -> stringResource(R.string.audiobooks_title)
-        MainScreen.MainTab.PROFILE -> stringResource(R.string.ui_profile)
-      }
-      androidx.compose.material3.NavigationRailItem(
-        selected = isSelected,
-        onClick = { onTabSelected(tab) },
-        icon = {
-          when (tab) {
-            MainScreen.MainTab.HOME -> Icon(Icons.RoundedFilled.Home, contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.MUSIC -> Icon(Icons.RoundedFilled.Audiotrack, contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.RECENTS -> Icon(Icons.RoundedFilled.History, contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.PLAYLISTS -> Icon(Icons.RoundedFilled.PlaylistPlay, contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.NETWORK -> Icon(Icons.RoundedFilled.BringYourOwnIp, contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.JELLYFIN -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_jellyfin), contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.NAVIDROME -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_navidrome), contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.AUDIOBOOKS -> Icon(Icons.RoundedFilled.AudiobookWave, contentDescription = labelText, modifier = Modifier.size(22.dp))
-            MainScreen.MainTab.PROFILE -> Icon(Icons.RoundedFilled.Person, contentDescription = labelText, modifier = Modifier.size(22.dp))
+    BrowserGlassSurface(
+      enabled = liquidGlassSurfaces,
+      opacity = glassOpacity,
+      highlight = glassHighlight,
+      cornerRadius = 32.dp,
+      selected = false,
+      modifier = Modifier.width(76.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .verticalScroll(rememberScrollState())
+          .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        visibleTabs.forEach { tab ->
+          val isSelected = tab == selectedTab
+          val labelText = when (tab) {
+            MainScreen.MainTab.HOME -> stringResource(R.string.ui_home)
+            MainScreen.MainTab.MUSIC -> stringResource(R.string.ui_music)
+            MainScreen.MainTab.RECENTS -> stringResource(R.string.ui_recents)
+            MainScreen.MainTab.PLAYLISTS -> stringResource(R.string.ui_playlists)
+            MainScreen.MainTab.NETWORK -> stringResource(R.string.ui_network)
+            MainScreen.MainTab.JELLYFIN -> stringResource(R.string.ui_jellyfin)
+            MainScreen.MainTab.NAVIDROME -> stringResource(R.string.pref_navidrome_title)
+            MainScreen.MainTab.AUDIOBOOKS -> stringResource(R.string.audiobooks_title)
+            MainScreen.MainTab.PROFILE -> stringResource(R.string.ui_profile)
           }
-        },
-        label = {
-          Text(
-            text = labelText,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
-      )
+          val itemTint = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(20.dp))
+              .then(
+                if (isSelected) {
+                  Modifier
+                    .background(activePillFill, RoundedCornerShape(20.dp))
+                    .border(0.75.dp, activePillBorder, RoundedCornerShape(20.dp))
+                } else Modifier
+              )
+              .clickable { onTabSelected(tab) }
+              .padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+          ) {
+            when (tab) {
+              MainScreen.MainTab.HOME -> Icon(Icons.RoundedFilled.Home, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.MUSIC -> Icon(Icons.RoundedFilled.Audiotrack, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.RECENTS -> Icon(Icons.RoundedFilled.History, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.PLAYLISTS -> Icon(Icons.RoundedFilled.PlaylistPlay, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.NETWORK -> Icon(Icons.RoundedFilled.BringYourOwnIp, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.JELLYFIN -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_jellyfin), contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.NAVIDROME -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_navidrome), contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.AUDIOBOOKS -> Icon(Icons.RoundedFilled.AudiobookWave, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              MainScreen.MainTab.PROFILE -> Icon(Icons.RoundedFilled.Person, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+            }
+            Text(
+              text = labelText,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+              color = itemTint,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
     }
   }
 }

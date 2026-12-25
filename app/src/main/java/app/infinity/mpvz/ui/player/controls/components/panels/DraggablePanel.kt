@@ -142,7 +142,7 @@ fun DraggablePanel(
             Modifier
           },
         ),
-    contentAlignment = if (isPortrait) Alignment.Center else Alignment.CenterEnd,
+    contentAlignment = if (isPortrait) Alignment.BottomCenter else Alignment.CenterEnd,
   ) {
     val density = LocalDensity.current
     val parentWidthPx = with(density) { maxWidth.toPx() }
