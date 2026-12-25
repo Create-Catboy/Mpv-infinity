@@ -1017,19 +1017,19 @@ class NativeMedia3Engine internal constructor(
     val requiresNativePassthrough = currentFormat?.let {
       Media3FlowVideoSink.requiresNativeHdrPassthrough(it)
     } == true
-    if (Media3FlowFormatPolicy.shouldReevaluateNativeRenderer(
-        previousInterpolationEnabled = wasEnabled,
-        interpolationEnabled = isEnabled,
-        requiresNativeHdrPassthrough = requiresNativePassthrough,
-      )
-    ) {
-      if (
+    val reevaluateRenderer = Media3FlowFormatPolicy.shouldReevaluateNativeRenderer(
+      previousInterpolationEnabled = wasEnabled,
+      interpolationEnabled = isEnabled,
+      requiresNativeHdrPassthrough = requiresNativePassthrough,
+    ) || (wasEnabled != isEnabled)
+    if (reevaluateRenderer) {
+      val releaseFlowSurface =
         NativeInterpolationRuntimePolicy.shouldReleaseFlowOutputSurfaceBeforeNativeRendererReselect(
           previousInterpolationEnabled = wasEnabled,
           interpolationEnabled = isEnabled,
           requiresNativePassthrough = requiresNativePassthrough,
-        )
-      ) {
+        ) || (wasEnabled && !isEnabled)
+      if (releaseFlowSurface) {
         // Flow's EGL window surface shares PlayerView's BufferQueue; fence its release before the
         // stock MediaCodec renderer reconnects that surface.
         if (!withContext(Dispatchers.IO) { flowSink.clearOutputSurfaceInfoAndAwait() }) {
