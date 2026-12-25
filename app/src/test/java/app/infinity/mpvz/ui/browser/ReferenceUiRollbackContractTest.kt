@@ -32,7 +32,7 @@ class ReferenceUiRollbackContractTest {
       // Mpv-infinity aspect-recovery follow-up: decoder changes can retry the remembered failed video track.
       // Local playback follow-up: suppress local-startup false buffering until the first frame while retaining remote cache stalls.
       // Native follow-up: loading-ahead does not show a buffering spinner while Media3 is playing.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/PlayerControls.kt" to "ab207e377cb438f3ef3b5be4282b691f8e37dc77e9d6e547d1e25f02d3cd11e7" /* Decoder sheet shows only concrete engines; the per-video override reset action was removed at the user's request (engine selection itself is unchanged). Legacy catalog playback flag removed from player chrome; badge size and mpv named-color parser updates; translated overlay removed with the old cue translator; repeat/shuffle overlay reflects the real session state; compact lock button replaces the slide-to-unlock pill; statistics overlay raises gpu-next log level only while visible; Jellyfin chapter fallback derives the current chapter from playback position and seeks by chapter start when MPV reports no embedded chapters */,
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/PlayerControls.kt" to "b0bd968714b76a6ef3b12eb0da34bbdb947fa88df685e821b7da1a496bdd11d7" /* Decoder sheet shows only concrete engines; the per-video override reset action was removed at the user's request (engine selection itself is unchanged). Legacy catalog playback flag removed from player chrome; badge size and mpv named-color parser updates; translated overlay removed with the old cue translator; repeat/shuffle overlay reflects the real session state; compact lock button replaces the slide-to-unlock pill; statistics overlay raises gpu-next log level only while visible; Jellyfin chapter fallback derives the current chapter from playback position and seeks by chapter start when MPV reports no embedded chapters */,
       // Owner follow-up: music uses its legacy visual rail while video retains the global-glass path.
       "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "5e3cbc03be3aa7b35f464e0ee313615192d8d1cdcfbc7e8a819b7a6c2331843c",
       // Build 1910: shared rimLight/thick-surface routing is intentionally owned by this stream.
@@ -41,7 +41,7 @@ class ReferenceUiRollbackContractTest {
       // Accessibility follow-up: shared press, slider, and lens feedback respects reduced motion.
       // UI follow-up: density-aware tick-dot spacing keeps dense slider marks distinct.
       // Device-support follow-up: shared player glass is disabled when the device cannot support it.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/GlassControls.kt" to "31fa67bb2d57a852e6471322727a6c1a4a1b5ef360376bc01551b3c5842baa61" /* playerGlassPane gains drawRim=false so the volume/brightness level pill draws no border; mpvRx-style 3D switch thumb: GlassSwitchDepthPolicy rocks the thumb on its pressed edge (rotationX/scaleY spring). Toggle feedback: haptic on/off. The checked-state accent halo, spring scale pop and translucent accent track tint were reverted: they drew a coloured circle around the thumb and the on state now reads from the lens thumb alone. */,
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/GlassControls.kt" to "43008499f0b21b1d0411ef51f09c0f8e5875c91f1c230186c417f5b591b421d9" /* playerGlassPane gains drawRim=false so the volume/brightness level pill draws no border; mpvRx-style 3D switch thumb: GlassSwitchDepthPolicy rocks the thumb on its pressed edge (rotationX/scaleY spring). Toggle feedback: haptic on/off. The checked-state accent halo, spring scale pop and translucent accent track tint were reverted: they drew a coloured circle around the thumb and the on state now reads from the lens thumb alone. */,
       // Build 1910: player sheets opt into the centralized inner thickness bands.
       // Build 1910 integration: edge-attached landscape sheets draw one rim on the asymmetric shape.
       // mpvRx mini-player port: extracted PlayerSheetDragHandle (slim centered bar) for the remodeled mini player.
@@ -297,6 +297,9 @@ private suspend fun frostGlassFrame(bitmap: Bitmap, strength: Float): Bitmap? = 
           }
           val fastAlpha = GlassSurfacePolicy.filmAlpha(rawFastAlpha, highContrast)
           drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = CornerRadius(radius))
+          if (thickSurface && backdrop != null) {
+            drawRoundRect(depthTop, cornerRadius = CornerRadius(radius))
+          }
           if (drawRim && fastOuterStroke.alpha > 0f) {
             drawRoundRect(fastOuterStroke, cornerRadius = CornerRadius(radius), style = Stroke(fastOuterStrokePx))
           }
@@ -335,6 +338,31 @@ private suspend fun frostGlassFrame(bitmap: Bitmap, strength: Float): Bitmap? = 
         }""",
       """    .glassRimLight(shape = shape, enabled = drawRim && !frostedFast, ambient = if (backdrop != null) ({ PlayerAmbientTint.color }) else null,""" to
         """    .glassRimLight(shape = shape, enabled = drawRim, ambient = if (backdrop != null) ({ PlayerAmbientTint.color }) else null,""",
+      """  val paneBounds = remember { android.graphics.RectF() }
+  val windowLocation = remember { IntArray(2) }
+  val screenLocation = remember { IntArray(2) }""" to
+        """  var paneBounds by remember { mutableStateOf(Rect.Zero) }""",
+      """    .onGloballyPositioned { coordinates ->
+      val windowOrigin = coordinates.localToWindow(Offset.Zero)
+      hostView.getLocationInWindow(windowLocation)
+      hostView.getLocationOnScreen(screenLocation)
+      paneBounds.left = windowOrigin.x + (screenLocation[0] - windowLocation[0])
+      paneBounds.top = windowOrigin.y + (screenLocation[1] - windowLocation[1])
+    }""" to
+        """    .onGloballyPositioned { coordinates ->
+      val windowOrigin = coordinates.localToWindow(Offset.Zero)
+      val windowLocation = IntArray(2)
+      val screenLocation = IntArray(2)
+      hostView.getLocationInWindow(windowLocation)
+      hostView.getLocationOnScreen(screenLocation)
+      val origin = Offset(
+        windowOrigin.x + (screenLocation[0] - windowLocation[0]),
+        windowOrigin.y + (screenLocation[1] - windowLocation[1]),
+      )
+      val next = Rect(origin.x, origin.y, origin.x + coordinates.size.width,
+        origin.y + coordinates.size.height)
+      if (next != paneBounds) paneBounds = next
+    }""",
     )
     frostedFast.forEach { (now, before) ->
       assertEquals(now, 1, film.split(now).size - 1)
