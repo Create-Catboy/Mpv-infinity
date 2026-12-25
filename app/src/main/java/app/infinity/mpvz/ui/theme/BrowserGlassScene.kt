@@ -344,6 +344,7 @@ fun BrowserGlassPopupSceneHost(
   popupScene.ownerView = hostView
   val canCapture = enabled && rootCapabilities.capture
   val popupTuning = LocalGlassCustomization.current
+  val popupBackgroundColor = MaterialTheme.colorScheme.background
   val popupFrostedFast = popupTuning.frostedFast
   val popupSharedBlur = rememberSharedFrostedBlurEffect(canCapture && popupFrostedFast, popupTuning.frost, popupFloor = true)
   DisposableEffect(popupScene) { onDispose { popupScene.invalidate() } }
@@ -377,6 +378,7 @@ fun BrowserGlassPopupSceneHost(
                 popupScene.captureScale = downscale
                 if (popupLayer.renderEffect !== popupSharedBlur) popupLayer.renderEffect = popupSharedBlur
                 popupLayer.record(size = IntSize(capW, capH)) {
+                  drawRect(popupBackgroundColor)
                   scale(downscale, downscale, pivot = Offset.Zero) {
                     this@drawWithContent.drawContent()
                   }
@@ -385,6 +387,7 @@ fun BrowserGlassPopupSceneHost(
                 popupScene.captureScale = 1f
                 if (popupLayer.renderEffect != null) popupLayer.renderEffect = null
                 popupLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
+                  drawRect(popupBackgroundColor)
                   this@drawWithContent.drawContent()
                 }
               }
@@ -476,6 +479,7 @@ fun BrowserGlassRouteContentHost(
                     popupScene.captureScale = downscale
                     if (popupLayer.renderEffect !== routePopupSharedBlur) popupLayer.renderEffect = routePopupSharedBlur
                     popupLayer.record(size = IntSize(capW, capH)) {
+                      drawRect(routeBackgroundColor)
                       scale(downscale, downscale, pivot = Offset.Zero) {
                         this@drawWithContent.drawContent()
                       }
@@ -484,6 +488,7 @@ fun BrowserGlassRouteContentHost(
                     popupScene.captureScale = 1f
                     if (popupLayer.renderEffect != null) popupLayer.renderEffect = null
                     popupLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
+                      drawRect(routeBackgroundColor)
                       this@drawWithContent.drawContent()
                     }
                   }

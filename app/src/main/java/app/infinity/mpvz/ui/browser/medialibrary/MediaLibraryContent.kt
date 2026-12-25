@@ -520,8 +520,9 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
           isFabVisible.value &&
           !MainScreen.getPermissionDeniedState()
 
+      val isLandscapeMedia = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
       FloatingActionButtonMenu(
-        modifier = Modifier.padding(bottom = (navigationBarHeight - 16.dp).coerceAtLeast(0.dp)),
+        modifier = Modifier.padding(bottom = if (isLandscapeMedia) 0.dp else (navigationBarHeight - 16.dp).coerceAtLeast(0.dp)),
         expanded = isFabExpanded.value && !quickPlayFabDirect,
         button = {
           TooltipBox(

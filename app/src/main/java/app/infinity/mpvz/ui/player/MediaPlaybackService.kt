@@ -2454,6 +2454,56 @@ class MediaPlaybackService :
       !isAudioClosePersistencePending() &&
       (activityForeground || !handingBackToActivity)
 
+  private var lastNativeThumbnailUri: String? = null
+
+  private fun loadNativeNotificationThumbnail(uri: String) {
+    if (uri.isBlank() || uri == lastNativeThumbnailUri) return
+    lastNativeThumbnailUri = uri
+    serviceScope.launch(Dispatchers.IO) {
+      val bitmap = runCatching {
+        val retriever = android.media.MediaMetadataRetriever()
+        try {
+          if (uri.startsWith("content://") || uri.startsWith("file://")) {
+            retriever.setDataSource(this@MediaPlaybackService, android.net.Uri.parse(uri))
+          } else if (!uri.startsWith("http://") && !uri.startsWith("https://")) {
+            retriever.setDataSource(uri)
+          } else {
+            return@runCatching null
+          }
+          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(
+              5_000_000L,
+              android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+              512,
+              512,
+            ) ?: retriever.getScaledFrameAtTime(
+              0L,
+              android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+              512,
+              512,
+            )
+          } else {
+            retriever.getFrameAtTime(5_000_000L) ?: retriever.getFrameAtTime(0L)
+          }
+        } finally {
+          runCatching { retriever.release() }
+        }
+      }.getOrNull() ?: return@launch
+      withContext(Dispatchers.Main) {
+        if (lastNativeThumbnailUri != uri || !isNativeRendererOwner()) {
+          bitmap.recycle()
+          return@withContext
+        }
+        val changed = replaceOwnedThumbnail(bitmap)
+        bitmap.recycle()
+        if (changed) {
+          updateMediaSessionMetadata()
+          updateNotification()
+        }
+      }
+    }
+  }
+
   private fun applyNativePlaybackUpdate(state: NativeMediaControlState) {
     val resolvedTitle = state.title.takeIf { it.isNotBlank() }?.let(FileTypeUtils::stripExtension)
     val metadataChanged =
@@ -2462,7 +2512,10 @@ class MediaPlaybackService :
         (state.durationMs > 0L && abs(mediaDurationSeconds - state.durationMs / 1000.0) > 0.5)
     if (resolvedTitle != null) mediaTitle = resolvedTitle
     mediaArtist = state.artist
-    state.uri?.takeIf { it.isNotBlank() }?.let { mediaUri = it }
+    state.uri?.takeIf { it.isNotBlank() }?.let { uri ->
+      mediaUri = uri
+      loadNativeNotificationThumbnail(uri)
+    }
     state.identifier?.takeIf { it.isNotBlank() }?.let { mediaIdentifier = it }
     val nextPaused = !state.playWhenReady
     val playStateChanged = paused != nextPaused

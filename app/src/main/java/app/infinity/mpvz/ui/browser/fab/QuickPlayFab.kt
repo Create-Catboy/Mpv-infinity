@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -79,7 +80,13 @@ fun quickPlayFabContainerColor(): (Float) -> Color {
   val appearance = koinInject<AppearancePreferences>()
   val glass by appearance.liquidGlassSurfaces.collectAsState()
   val original = ToggleFloatingActionButtonDefaults.containerColor()
-  return if (glass) { _: Float -> Color.Transparent } else original
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val lightGlassFill = MaterialTheme.colorScheme.surfaceContainerLowest
+  return if (glass) {
+    if (isDark) { _: Float -> Color.Transparent } else { _: Float -> lightGlassFill }
+  } else {
+    original
+  }
 }
 
 /** Contrasting icon color for glass Toggle FABs (black in light mode, white in dark mode). */

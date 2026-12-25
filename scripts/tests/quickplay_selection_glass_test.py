@@ -25,7 +25,7 @@ class QuickPlaySelectionGlassTest(unittest.TestCase):
         helper = (BASE / 'fab/QuickPlayFab.kt').read_text()
         factory = helper.split('fun quickPlayFabContainerColor()', 1)[1].split('/**', 1)[0]
         self.assertIn('ToggleFloatingActionButtonDefaults.containerColor()', factory)
-        self.assertIn('return if (glass) { _: Float -> Color.Transparent } else original', factory)
+        self.assertIn('{ _: Float -> Color.Transparent }', factory)
         self.assertIn('defaultElevation = if (glass) 0.dp else 6.dp', helper)
         self.assertIn('pressedElevation = if (glass) 0.dp else 12.dp', helper)
     def test_selection_bar_preserves_custom_colors_only_outside_glass_mode(self):

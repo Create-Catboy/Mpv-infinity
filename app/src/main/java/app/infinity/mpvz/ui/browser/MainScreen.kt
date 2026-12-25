@@ -246,8 +246,9 @@ object MainScreen : Screen {
         NavigationBarState.isNavBarVisible = false
       }
     }
+    val isLandscapeRail = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     SideEffect {
-      NavigationBarState.isNavBarVisible = !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied
+      NavigationBarState.isNavBarVisible = !isLandscapeRail && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied
     }
 
     val coroutineScope = rememberCoroutineScope()
@@ -409,9 +410,17 @@ object MainScreen : Screen {
             LocalNavigationBarHeight provides contentBottomPadding,
             LocalMainNavigationBar provides mainNavBar,
           ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+              if (isLandscape && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied) {
+                LandscapeNavigationRail(
+                  visibleTabs = visibleTabs,
+                  selectedTab = selectedTab,
+                  onTabSelected = onTabSelected,
+                )
+              }
             HorizontalPager(
               state = pagerState,
-              modifier = Modifier.fillMaxSize(),
+              modifier = Modifier.weight(1f).fillMaxSize(),
               beyondViewportPageCount = 1,
               flingBehavior = pagerFlingBehavior,
               userScrollEnabled = !isPermissionDenied,
@@ -446,6 +455,7 @@ object MainScreen : Screen {
               }
               }
             }
+            }
           }
         }
 
@@ -455,7 +465,7 @@ object MainScreen : Screen {
         navigationContent = {
         // Animated bottom navigation bar with slide animations
         AnimatedVisibility(
-          visible = !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied,
+          visible = !isLandscape && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied,
           enter =
             slideInVertically(
               animationSpec =
@@ -935,3 +945,55 @@ val LocalMainNavigationBar =
   compositionLocalOf<@Composable (Modifier) -> Unit> {
     { }
   }
+
+@Composable
+private fun LandscapeNavigationRail(
+  visibleTabs: List<MainScreen.MainTab>,
+  selectedTab: MainScreen.MainTab,
+  onTabSelected: (MainScreen.MainTab) -> Unit,
+) {
+  androidx.compose.material3.NavigationRail(
+    containerColor = MaterialTheme.colorScheme.background,
+    modifier = Modifier.navigationBarsPadding(),
+  ) {
+    visibleTabs.forEach { tab ->
+      val isSelected = tab == selectedTab
+      val labelText = when (tab) {
+        MainScreen.MainTab.HOME -> stringResource(R.string.ui_home)
+        MainScreen.MainTab.MUSIC -> stringResource(R.string.ui_music)
+        MainScreen.MainTab.RECENTS -> stringResource(R.string.ui_recents)
+        MainScreen.MainTab.PLAYLISTS -> stringResource(R.string.ui_playlists)
+        MainScreen.MainTab.NETWORK -> stringResource(R.string.ui_network)
+        MainScreen.MainTab.JELLYFIN -> stringResource(R.string.ui_jellyfin)
+        MainScreen.MainTab.NAVIDROME -> stringResource(R.string.pref_navidrome_title)
+        MainScreen.MainTab.AUDIOBOOKS -> stringResource(R.string.audiobooks_title)
+        MainScreen.MainTab.PROFILE -> stringResource(R.string.ui_profile)
+      }
+      androidx.compose.material3.NavigationRailItem(
+        selected = isSelected,
+        onClick = { onTabSelected(tab) },
+        icon = {
+          when (tab) {
+            MainScreen.MainTab.HOME -> Icon(Icons.RoundedFilled.Home, contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.MUSIC -> Icon(Icons.RoundedFilled.Audiotrack, contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.RECENTS -> Icon(Icons.RoundedFilled.History, contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.PLAYLISTS -> Icon(Icons.RoundedFilled.PlaylistPlay, contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.NETWORK -> Icon(Icons.RoundedFilled.BringYourOwnIp, contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.JELLYFIN -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_jellyfin), contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.NAVIDROME -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_navidrome), contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.AUDIOBOOKS -> Icon(Icons.RoundedFilled.AudiobookWave, contentDescription = labelText, modifier = Modifier.size(22.dp))
+            MainScreen.MainTab.PROFILE -> Icon(Icons.RoundedFilled.Person, contentDescription = labelText, modifier = Modifier.size(22.dp))
+          }
+        },
+        label = {
+          Text(
+            text = labelText,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
+      )
+    }
+  }
+}
