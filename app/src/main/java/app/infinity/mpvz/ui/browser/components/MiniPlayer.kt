@@ -1321,12 +1321,12 @@ private fun MiniPlayerGlassWavySeekbar(
   val audioFeatures = remember { app.infinity.mpvz.ui.player.visualizer.AudioFeatures() }
   val secondaryColor = MaterialTheme.colorScheme.secondary
   val tertiaryColor = MaterialTheme.colorScheme.tertiary
-  val wavePalette = remember(accentColor, secondaryColor, tertiaryColor) {
+  val wavePalette = remember(accentColor, secondaryColor, tertiaryColor, trackBgColor) {
     app.infinity.mpvz.ui.player.visualizer.VisualizerPalette(
+      background = trackBgColor.toArgb(),
       primary = accentColor.toArgb(),
       secondary = secondaryColor.toArgb(),
       tertiary = tertiaryColor.toArgb(),
-      surface = trackBgColor.toArgb(),
     )
   }
 
