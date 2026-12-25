@@ -235,7 +235,7 @@ fun PlayerSheet(
             .clip(sheetShape)
             .liquidGlassPane(
             enabled = liquidGlassSurfaces,
-            opacity = 0.86f,
+            opacity = 0.94f,
             highlight = 0.20f,
             cornerRadius = 24.dp,
             materialRole = GlassSurfacePolicy.MaterialRole.Regular,
@@ -251,7 +251,18 @@ fun PlayerSheet(
           enabled = anchoredDraggableState.targetValue == 0,
           onBack = internalOnDismissRequest,
         )
-        content()
+        Box(
+          modifier = Modifier.background(
+            if (liquidGlassSurfaces) {
+              if (sheetIsDark) Color(0xFF0E1117).copy(alpha = 0.56f)
+              else Color(0xFFF6F8FC).copy(alpha = 0.68f)
+            } else {
+              Color.Transparent
+            },
+          ),
+        ) {
+          content()
+        }
       },
     )
 

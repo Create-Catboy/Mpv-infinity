@@ -38,6 +38,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -89,6 +90,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -784,6 +787,7 @@ private fun MiniPlayerContent(
               glassEnabled = glassEnabled,
               opacity = glassOpacity,
               highlight = glassHighlight,
+              tintColor = accentColor,
               onClick = {
                 context.startService(
                   Intent(context, MediaPlaybackService::class.java).setAction(
@@ -830,6 +834,7 @@ private fun MiniPlayerContent(
               glassEnabled = glassEnabled,
               opacity = glassOpacity,
               highlight = glassHighlight,
+              tintColor = Color(0xFFE53935),
               onClick = { dismissPlayer() },
             ) {
               Icon(
@@ -994,6 +999,7 @@ private fun MiniPlayerContent(
             glassEnabled = glassEnabled,
             opacity = glassOpacity,
             highlight = glassHighlight,
+            tintColor = accentColor,
             onClick = {
               context.startService(
                 Intent(context, MediaPlaybackService::class.java).setAction(
@@ -1046,6 +1052,7 @@ private fun MiniPlayerContent(
             glassEnabled = glassEnabled,
             opacity = glassOpacity,
             highlight = glassHighlight,
+            tintColor = Color(0xFFE53935),
             onClick = { dismissPlayer() },
           ) {
             Icon(
@@ -1079,8 +1086,10 @@ private fun MiniPlayerGlassButton(
   opacity: Float,
   highlight: Float,
   onClick: () -> Unit,
+  tintColor: Color? = null,
   content: @Composable () -> Unit,
 ) {
+  val isDarkBtn = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val interactionSource = remember { MutableInteractionSource() }
   val pressed by interactionSource.collectIsPressedAsState()
   val motionAmount = if (app.infinity.mpvz.ui.theme.LocalMotionPolicy.current.reduceMotion) {
@@ -1113,6 +1122,26 @@ private fun MiniPlayerGlassButton(
       cornerRadius = 999.dp,
       modifier = Modifier.matchParentSize(),
     )
+    if (tintColor != null) {
+      val fillBrush = Brush.verticalGradient(
+        colors = listOf(
+          tintColor.copy(alpha = if (glassEnabled) (if (isDarkBtn) 0.40f else 0.28f) else 0.22f),
+          tintColor.copy(alpha = if (glassEnabled) (if (isDarkBtn) 0.24f else 0.16f) else 0.16f),
+        ),
+      )
+      val rimBrush = Brush.verticalGradient(
+        colors = listOf(
+          Color.White.copy(alpha = if (isDarkBtn) 0.42f else 0.72f),
+          tintColor.copy(alpha = if (isDarkBtn) 0.52f else 0.40f),
+        ),
+      )
+      Box(
+        modifier = Modifier
+          .matchParentSize()
+          .background(fillBrush, CircleShape)
+          .border(0.85.dp, rimBrush, CircleShape),
+      )
+    }
     IconButton(
       onClick = onClick,
       modifier = Modifier.matchParentSize().clip(CircleShape),
@@ -1288,34 +1317,23 @@ private fun MiniPlayerGlassWavySeekbar(
   onSeekToFraction: (Float) -> Unit,
 ) {
   var scrubFraction by remember { mutableStateOf<Float?>(null) }
-  var wavePhase by remember { mutableFloatStateOf(0f) }
-  val amplitudeFraction by animateFloatAsState(
-    targetValue = if (isPlaying && scrubFraction == null) 1f else 0f,
-    animationSpec = androidx.compose.animation.core.spring(
-      dampingRatio = 0.85f,
-      stiffness = androidx.compose.animation.core.Spring.StiffnessLow,
-    ),
-    label = "mini_wave_amplitude",
-  )
-  LaunchedEffect(isPlaying, scrubFraction == null) {
-    if (!isPlaying || scrubFraction != null) return@LaunchedEffect
-    var prev = 0L
-    while (true) {
-      androidx.compose.runtime.withFrameNanos { now ->
-        val dt = if (prev == 0L) 0f else (now - prev) / 1_000_000_000f
-        prev = now
-        wavePhase = (wavePhase + dt * 3.4f) % (2f * kotlin.math.PI.toFloat())
-      }
-    }
-  }
   val displayFraction = scrubFraction ?: liveFraction
-  val fillPath = remember { androidx.compose.ui.graphics.Path() }
-  val crestPath = remember { androidx.compose.ui.graphics.Path() }
+  val audioFeatures = remember { app.infinity.mpvz.ui.player.visualizer.AudioFeatures() }
+  val secondaryColor = MaterialTheme.colorScheme.secondary
+  val tertiaryColor = MaterialTheme.colorScheme.tertiary
+  val wavePalette = remember(accentColor, secondaryColor, tertiaryColor) {
+    app.infinity.mpvz.ui.player.visualizer.VisualizerPalette(
+      primary = accentColor.toArgb(),
+      secondary = secondaryColor.toArgb(),
+      tertiary = tertiaryColor.toArgb(),
+      surface = trackBgColor.toArgb(),
+    )
+  }
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .height(22.dp)
+      .height(24.dp)
       .padding(horizontal = 2.dp)
       .pointerInput(durSec, nativeActive) {
         detectTapGestures { offset ->
@@ -1343,106 +1361,67 @@ private fun MiniPlayerGlassWavySeekbar(
           },
           onDragCancel = { scrubFraction = null },
         )
-      }
-      .drawBehind {
-        val isScrubbing = scrubFraction != null
-        val trackH = (if (isScrubbing) 5.dp else 3.5.dp).toPx()
-        val trackY = size.height - trackH - 3.dp.toPx()
-        val corner = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
-        drawRoundRect(
-          color = trackBgColor,
-          topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
-          size = Size(size.width, trackH),
-          cornerRadius = corner,
-        )
-        val filledW = (size.width * displayFraction).coerceIn(0f, size.width)
-        if (filledW > 2.dp.toPx()) {
-          val lift = 7.5.dp.toPx() * amplitudeFraction
-          if (lift > 0.35f) {
-            val wavelength = 34.dp.toPx()
-            val twoPi = (2.0 * kotlin.math.PI).toFloat()
-            val step = 1.5.dp.toPx()
-            val baseline = trackY + trackH * 0.5f
-            fillPath.reset()
-            crestPath.reset()
-            fillPath.moveTo(0f, baseline)
-            var x = 0f
-            var first = true
-            while (x <= filledW) {
-              val edgeIn = (x / (wavelength * 0.45f)).coerceIn(0f, 1f)
-              val edgeOut = ((filledW - x) / (wavelength * 0.45f)).coerceIn(0f, 1f)
-              val env = edgeIn * edgeIn * (3f - 2f * edgeIn) * edgeOut * edgeOut * (3f - 2f * edgeOut)
-              val undulation = 0.55f + 0.45f * kotlin.math.sin((x / wavelength) * twoPi - wavePhase)
-              val y = (trackY - lift * undulation * env).coerceAtLeast(1.dp.toPx())
-              if (first) {
-                fillPath.lineTo(x, y)
-                crestPath.moveTo(x, y)
-                first = false
-              } else {
-                fillPath.lineTo(x, y)
-                crestPath.lineTo(x, y)
-              }
-              if (x >= filledW) break
-              x = (x + step).coerceAtMost(filledW)
-            }
-            fillPath.lineTo(filledW, baseline)
-            fillPath.close()
-            val topY = (trackY - lift).coerceAtLeast(0f)
-            if (glassEnabled) {
-              drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                  colors = listOf(
-                    accentColor.copy(alpha = 0.48f),
-                    Color.White.copy(alpha = 0.20f),
-                    accentColor.copy(alpha = 0.14f),
-                  ),
-                  startY = topY,
-                  endY = baseline,
-                ),
-              )
-              drawPath(
-                path = crestPath,
-                brush = Brush.verticalGradient(
-                  colors = listOf(
-                    Color.White.copy(alpha = 0.76f),
-                    accentColor.copy(alpha = 0.45f),
-                  ),
-                  startY = topY,
-                  endY = baseline,
-                ),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                  width = 1.1.dp.toPx(),
-                  cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                ),
-              )
-            } else {
-              drawPath(path = fillPath, color = accentColor.copy(alpha = 0.42f))
-            }
-          }
+      },
+    contentAlignment = Alignment.BottomCenter,
+  ) {
+    // Real audio-reactive multi-color layered glass waves (same engine as maximized music player)
+    app.infinity.mpvz.ui.player.visualizer.WaveVisualizerOverlay(
+      palette = wavePalette,
+      isSheetOpen = false,
+      volumeScale = 1f,
+      features = audioFeatures,
+      isPlaying = isPlaying && scrubFraction == null,
+      progressProvider = { displayFraction },
+      trackHeight = 4.dp,
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(22.dp)
+        .align(Alignment.Center),
+      glassEnabled = glassEnabled,
+      compact = true,
+      requestPermission = false,
+    )
+    // Crisp progress track & scrubbing thumb layered directly over the wave baseline
+    Box(
+      modifier = Modifier
+        .matchParentSize()
+        .drawBehind {
+          val isScrubbing = scrubFraction != null
+          val trackH = (if (isScrubbing) 5.dp else 3.5.dp).toPx()
+          val trackY = size.height / 2f - trackH / 2f
+          val corner = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
           drawRoundRect(
-            color = accentColor,
+            color = trackBgColor,
             topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
-            size = Size(filledW, trackH),
+            size = Size(size.width, trackH),
             cornerRadius = corner,
           )
-        }
-        val thumbR = (if (isScrubbing) 5.5.dp else 3.5.dp).toPx()
-        val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
-        val thumbY = trackY + trackH / 2f
-        drawCircle(
-          color = if (glassEnabled) Color.White.copy(alpha = 0.90f) else accentColor,
-          radius = thumbR,
-          center = androidx.compose.ui.geometry.Offset(thumbX, thumbY),
-        )
-        if (glassEnabled) {
+          val filledW = (size.width * displayFraction).coerceIn(0f, size.width)
+          if (filledW > 0f) {
+            drawRoundRect(
+              color = accentColor,
+              topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
+              size = Size(filledW, trackH),
+              cornerRadius = corner,
+            )
+          }
+          val thumbR = (if (isScrubbing) 5.5.dp else 3.5.dp).toPx()
+          val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+          val thumbY = trackY + trackH / 2f
           drawCircle(
-            color = accentColor.copy(alpha = 0.75f),
+            color = if (glassEnabled) Color.White.copy(alpha = 0.92f) else accentColor,
             radius = thumbR,
             center = androidx.compose.ui.geometry.Offset(thumbX, thumbY),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
           )
-        }
-      },
-  )
+          if (glassEnabled) {
+            drawCircle(
+              color = accentColor.copy(alpha = 0.78f),
+              radius = thumbR,
+              center = androidx.compose.ui.geometry.Offset(thumbX, thumbY),
+              style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
+            )
+          }
+        },
+    )
+  }
 }

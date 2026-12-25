@@ -1935,14 +1935,24 @@ fun AudioPlayerControls(
         val protectedHeight = topInset + 54.dp
         val vignetteHeight = protectedHeight + if (isPortrait) 112.dp else 72.dp
         val fadeStart = protectedHeight / vignetteHeight
-        val shadeColor = Color.Black
-        val vignette = remember(fadeStart) {
-          Brush.verticalGradient(
-            0f to shadeColor.copy(alpha = 0.78f),
-            fadeStart to shadeColor.copy(alpha = 0.68f),
-            (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.24f),
-            1f to shadeColor.copy(alpha = 0f),
-          )
+        val isDarkHeaderBackdrop = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+        val shadeColor = if (isDarkHeaderBackdrop) Color.Black else MaterialTheme.colorScheme.surface
+        val vignette = remember(fadeStart, isDarkHeaderBackdrop, shadeColor) {
+          if (isDarkHeaderBackdrop) {
+            Brush.verticalGradient(
+              0f to shadeColor.copy(alpha = 0.78f),
+              fadeStart to shadeColor.copy(alpha = 0.68f),
+              (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.24f),
+              1f to shadeColor.copy(alpha = 0f),
+            )
+          } else {
+            Brush.verticalGradient(
+              0f to shadeColor.copy(alpha = 0.66f),
+              fadeStart to shadeColor.copy(alpha = 0.44f),
+              (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.14f),
+              1f to shadeColor.copy(alpha = 0f),
+            )
+          }
         }
         Box(Modifier.fillMaxWidth().height(vignetteHeight).background(vignette))
       }

@@ -100,10 +100,8 @@ fun quickPlayFabContainerColor(): (Float) -> Color {
   val appearance = koinInject<AppearancePreferences>()
   val glass by appearance.liquidGlassSurfaces.collectAsState()
   val original = ToggleFloatingActionButtonDefaults.containerColor()
-  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-  val lightGlassFill = Color.White.copy(alpha = 0.68f)
   return if (glass) {
-    if (isDark) { _: Float -> Color.Transparent } else { _: Float -> lightGlassFill }
+    { _: Float -> Color.Transparent }
   } else {
     original
   }

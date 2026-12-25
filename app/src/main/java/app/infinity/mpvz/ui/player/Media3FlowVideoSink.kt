@@ -162,8 +162,9 @@ class Media3FlowVideoSink(
   private val visibilityResolverEnabled: Boolean,
   private val softBlendEnabled: Boolean,
   initialInterpolationEnabled: Boolean,
-  private val onDiagnostics: (Media3FlowDiagnostics) -> Unit,
+  onDiagnostics: (Media3FlowDiagnostics) -> Unit,
 ) : VideoSink {
+  @Volatile private var onDiagnostics: ((Media3FlowDiagnostics) -> Unit)? = onDiagnostics
   private val appContext = context.applicationContext
   private val isDebuggable =
     (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -1085,6 +1086,7 @@ class Media3FlowVideoSink(
     outputAvailable = false
     presentationSurfaceReady = false
     outputSurface = null
+    onDiagnostics = null
     // Media3 may let MediaCodec reconnect to PlayerView as soon as this callback returns. Fence
     // both Flow threads so the EGL producer releases that BufferQueue before the codec reconnects.
     val releaseFence = CountDownLatch(1)
@@ -4187,7 +4189,7 @@ class Media3FlowVideoSink(
       lastOutputTickGapReason = lastOutputTickGapReason,
       outputTickGapContexts = outputTickGapContexts.toMap(),
     )
-    runCatching { onDiagnostics(diagnostics) }
+    runCatching { onDiagnostics?.invoke(diagnostics) }
     logFlowSummary(diagnostics, nowNs)
   }
 

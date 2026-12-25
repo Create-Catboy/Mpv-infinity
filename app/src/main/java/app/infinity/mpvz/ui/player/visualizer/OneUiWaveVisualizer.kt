@@ -79,6 +79,21 @@ internal fun ribbonLiftScale(
  * One UI 6 media-notification style visualizer: a solid ribbon grows above the elapsed
  * track, breathes with the music, and tapers back into the seekbar at the playhead.
  */
+private fun shiftHueColor(color: Color, hueDelta: Float, satBoost: Float, valBoost: Float): Color {
+  val argb = android.graphics.Color.argb(
+    255,
+    (color.red * 255f).toInt().coerceIn(0, 255),
+    (color.green * 255f).toInt().coerceIn(0, 255),
+    (color.blue * 255f).toInt().coerceIn(0, 255),
+  )
+  val hsv = FloatArray(3)
+  android.graphics.Color.colorToHSV(argb, hsv)
+  hsv[0] = (hsv[0] + hueDelta + 360f) % 360f
+  hsv[1] = (hsv[1].coerceAtLeast(0.42f) * satBoost).coerceIn(0.48f, 0.94f)
+  hsv[2] = (hsv[2].coerceAtLeast(0.55f) * valBoost).coerceIn(0.58f, 0.98f)
+  return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 @Composable
 internal fun WaveVisualizerOverlay(
   palette: VisualizerPalette,
@@ -90,6 +105,8 @@ internal fun WaveVisualizerOverlay(
   trackHeight: Dp,
   modifier: Modifier = Modifier,
   glassEnabled: Boolean = false,
+  compact: Boolean = false,
+  requestPermission: Boolean = true,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -108,8 +125,8 @@ internal fun WaveVisualizerOverlay(
   LaunchedEffect(volumeScale) {
     features.volumeScale = volumeScale.coerceIn(0f, 1f)
   }
-  LaunchedEffect(hasRecordPermission) {
-    if (!hasRecordPermission) recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+  LaunchedEffect(hasRecordPermission, requestPermission) {
+    if (requestPermission && !hasRecordPermission) recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
   }
 
   // Audio capture stays scoped to the visible visualizer so album-art-only playback
@@ -291,28 +308,37 @@ internal fun WaveVisualizerOverlay(
       path.close()
       if (glassEnabled) {
         val topY = (trackTop - lift).coerceAtLeast(0f)
-        val glassBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-          colors = listOf(
-            color.copy(alpha = (color.alpha * 0.54f).coerceIn(0.18f, 0.56f)),
-            Color.White.copy(alpha = 0.22f),
-            color.copy(alpha = (color.alpha * 0.16f).coerceIn(0.06f, 0.24f)),
+        // Subtle depth separation shadow beneath each glass ribbon so stacked layers pop
+        drawPath(
+          path = crestStrokePath,
+          color = Color.Black.copy(alpha = 0.16f),
+          style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = (if (compact) 1.6.dp else 2.2.dp).toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
           ),
+        )
+        // Rich multi-hue translucent glass fill with internal luminous refraction band
+        val glassBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+          0f to color.copy(alpha = (color.alpha * 0.68f).coerceIn(0.32f, 0.68f)),
+          0.38f to androidx.compose.ui.graphics.lerp(color, Color.White, 0.34f).copy(alpha = (color.alpha * 0.44f).coerceIn(0.20f, 0.46f)),
+          1f to color.copy(alpha = (color.alpha * 0.22f).coerceIn(0.10f, 0.28f)),
           startY = topY,
           endY = baseline,
         )
         drawPath(path = path, brush = glassBrush)
+        // Glossy specular glass rim blending crisp highlight into each layer's own tint
         drawPath(
           path = crestStrokePath,
           brush = androidx.compose.ui.graphics.Brush.verticalGradient(
             colors = listOf(
-              Color.White.copy(alpha = 0.72f),
-              color.copy(alpha = 0.42f),
+              androidx.compose.ui.graphics.lerp(color, Color.White, 0.68f).copy(alpha = 0.90f),
+              color.copy(alpha = 0.62f),
             ),
             startY = topY,
             endY = baseline,
           ),
           style = androidx.compose.ui.graphics.drawscope.Stroke(
-            width = 1.15.dp.toPx(),
+            width = (if (compact) 1.0.dp else 1.25.dp).toPx(),
             cap = androidx.compose.ui.graphics.StrokeCap.Round,
           ),
         )
@@ -334,33 +360,39 @@ internal fun WaveVisualizerOverlay(
       )
     val beatImpact = beatPulse * outputVolume
 
+    val rearColor = if (glassEnabled) shiftHueColor(tones.bass, -36f, 1.18f, 0.92f).copy(alpha = 0.86f) else tones.bass.copy(alpha = 0.82f)
+    val midColor = if (glassEnabled) shiftHueColor(tones.mid, 42f, 1.24f, 0.98f).copy(alpha = 0.90f) else tones.mid.copy(alpha = 0.88f)
+    val frontColor = if (glassEnabled) shiftHueColor(tones.treble, 115f, 1.22f, 1.0f).copy(alpha = 0.96f) else tones.treble.copy(alpha = 0.94f)
+    val scale = if (compact) 0.52f else 1f
+    val waveLenScale = if (compact) 0.62f else 1f
+
     // Band-specific motion stays ordered rear > middle > front at every volume.
     drawRibbon(
       path = lowRibbonPath,
-      color = tones.bass.copy(alpha = 0.82f),
-      wavelength = 108.dp.toPx(),
-      baseLift = 15.5.dp.toPx(),
+      color = rearColor,
+      wavelength = (108f * waveLenScale).dp.toPx(),
+      baseLift = (15.5f * scale).dp.toPx(),
       phase = lowPhase,
       liftScale = rearLiftScale,
-      beatLift = 4.dp.toPx() * beatImpact,
+      beatLift = (4f * scale).dp.toPx() * beatImpact,
     )
     drawRibbon(
       path = midRibbonPath,
-      color = tones.mid.copy(alpha = 0.88f),
-      wavelength = 66.dp.toPx(),
-      baseLift = 12.dp.toPx(),
+      color = midColor,
+      wavelength = (66f * waveLenScale).dp.toPx(),
+      baseLift = (12f * scale).dp.toPx(),
       phase = midPhase,
       liftScale = middleLiftScale,
-      beatLift = 3.dp.toPx() * beatImpact,
+      beatLift = (3f * scale).dp.toPx() * beatImpact,
     )
     drawRibbon(
       path = highRibbonPath,
-      color = tones.treble.copy(alpha = 0.94f),
-      wavelength = 40.dp.toPx(),
-      baseLift = 9.dp.toPx(),
+      color = frontColor,
+      wavelength = (40f * waveLenScale).dp.toPx(),
+      baseLift = (9f * scale).dp.toPx(),
       phase = highPhase,
       liftScale = frontLiftScale,
-      beatLift = 2.dp.toPx() * beatImpact,
+      beatLift = (2f * scale).dp.toPx() * beatImpact,
     )
   }
 }

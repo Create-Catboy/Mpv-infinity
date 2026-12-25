@@ -292,6 +292,7 @@ class NativeMedia3Engine internal constructor(
   private val flowDeviceSupported =
     Media3FlowVideoSink.deviceSupportsVulkanFlow(appContext)
   private val media3FlowSink = if (flowDeviceSupported) {
+    val engineRef = java.lang.ref.WeakReference(this)
     Media3FlowVideoSink(
       appContext,
       media3FlowTargetFps,
@@ -300,8 +301,9 @@ class NativeMedia3Engine internal constructor(
       media3FlowDebugSettings.visibilityResolverEnabled,
       media3FlowDebugSettings.softBlendEnabled,
       enableMedia3Flow,
-      ::publishFlowDiagnostics,
-    )
+    ) { diagnostics ->
+      engineRef.get()?.publishFlowDiagnostics(diagnostics)
+    }
   } else {
     null
   }

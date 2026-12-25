@@ -265,33 +265,42 @@ class PlayerActivity :
       media3FlowVisibilityResolverDebug = decoderPreferences.mpvFlowVisibilityResolverDebug.get(),
       media3FlowSoftBlendDebug = decoderPreferences.mpvFlowSoftBlendDebug.get(),
     ).also { engine ->
+      val activityRef = WeakReference(this)
       engine.onEnded = { itemToken ->
-        val callbackToken = capturePlayerObserverCallbackToken()
-        runOnUiThread {
-          if (!isPlayerObserverCallbackCurrent(callbackToken) ||
-            !PlaybackItemEpochPolicy.isCurrent(
-              itemToken,
-              currentEpoch = engine.currentPlaybackMediaEpoch,
-              currentPlaybackGeneration = PlaybackSession.state.value.generation,
-            ) ||
-            !ownsPlaybackSession() || isFinishing || isDestroyed ||
-            !isNativeEngineActive() || nativeEngineOrNull() !== engine
-          ) return@runOnUiThread
-          handleNativePlaybackEnded()
+        val activity = activityRef.get()
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+          val callbackToken = activity.capturePlayerObserverCallbackToken()
+          activity.runOnUiThread {
+            val host = activityRef.get() ?: return@runOnUiThread
+            if (!host.isPlayerObserverCallbackCurrent(callbackToken) ||
+              !PlaybackItemEpochPolicy.isCurrent(
+                itemToken,
+                currentEpoch = engine.currentPlaybackMediaEpoch,
+                currentPlaybackGeneration = PlaybackSession.state.value.generation,
+              ) ||
+              !host.ownsPlaybackSession() || host.isFinishing || host.isDestroyed ||
+              !host.isNativeEngineActive() || host.nativeEngineOrNull() !== engine
+            ) return@runOnUiThread
+            host.handleNativePlaybackEnded()
+          }
         }
       }
       engine.onPlaybackError = { error, itemToken ->
-        val callbackToken = capturePlayerObserverCallbackToken()
-        runOnUiThread {
-          if (!isPlayerObserverCallbackCurrent(callbackToken) ||
-            !PlaybackItemEpochPolicy.isCurrent(
-              itemToken,
-              currentEpoch = engine.currentPlaybackMediaEpoch,
-              currentPlaybackGeneration = PlaybackSession.state.value.generation,
-            ) ||
-            !ownsPlaybackSession() || !isNativeEngineActive() || nativeEngineOrNull() !== engine
-          ) return@runOnUiThread
-          handleNativePlaybackError(error)
+        val activity = activityRef.get()
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+          val callbackToken = activity.capturePlayerObserverCallbackToken()
+          activity.runOnUiThread {
+            val host = activityRef.get() ?: return@runOnUiThread
+            if (!host.isPlayerObserverCallbackCurrent(callbackToken) ||
+              !PlaybackItemEpochPolicy.isCurrent(
+                itemToken,
+                currentEpoch = engine.currentPlaybackMediaEpoch,
+                currentPlaybackGeneration = PlaybackSession.state.value.generation,
+              ) ||
+              !host.ownsPlaybackSession() || !host.isNativeEngineActive() || host.nativeEngineOrNull() !== engine
+            ) return@runOnUiThread
+            host.handleNativePlaybackError(error)
+          }
         }
       }
       nativeEngineConfigured = true
@@ -1851,10 +1860,33 @@ class PlayerActivity :
     }
   }
 
+  private fun applyStartMinimizedWindowVisibility(hidden: Boolean) {
+    if (hidden) {
+      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+      window.setDimAmount(0f)
+      window.decorView.alpha = 0f
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching { setTranslucent(true) }
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+      } else {
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+      }
+    } else {
+      window.decorView.alpha = 1f
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching { setTranslucent(false) }
+      }
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     updatePendingStartMinimized(intent)
+    if (pendingStartMinimizedAudio) applyStartMinimizedWindowVisibility(true)
     activeNativeCloseActivity = WeakReference(this)
     startWatchStatsTicker()
     requestAudioOpenFromMini(intent)
@@ -9226,6 +9258,8 @@ class PlayerActivity :
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    updatePendingStartMinimized(intent)
+    applyStartMinimizedWindowVisibility(pendingStartMinimizedAudio)
     requestAudioOpenFromMini(intent)
     m3uPreflightJob?.cancel()
     preflightM3uParse = null
@@ -11514,6 +11548,7 @@ class PlayerActivity :
         setActivityMediaSessionActive(true)
         if (failedBackgroundHandoff) {
           Toast.makeText(this@PlayerActivity, R.string.toast_playback_load_failed, Toast.LENGTH_LONG).show()
+          applyStartMinimizedWindowVisibility(false)
           abortLandedAudioMinimize()
         }
         endBackgroundPlayback()
