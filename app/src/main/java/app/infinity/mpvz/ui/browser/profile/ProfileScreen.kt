@@ -332,7 +332,7 @@ object ProfileScreen : Screen {
                 Modifier
                   .clip(CircleShape)
                   .clickable {
-                    scope.launch { listState.animateScrollToItem(0) }
+                    showProfileDialog = true
                   }
                   .padding(4.dp),
             )

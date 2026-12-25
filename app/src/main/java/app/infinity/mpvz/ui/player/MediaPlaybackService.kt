@@ -485,9 +485,15 @@ class MediaPlaybackService :
     private var nativeControllerRef: WeakReference<NativeMediaControlController>? = null
 
     /** Sets the renderer owner used to gate service-side MPV persistence. */
+    private val _nativePlaybackState = MutableStateFlow<NativeMediaControlState?>(null)
+    internal val nativePlaybackState = _nativePlaybackState.asStateFlow()
+
     internal fun setNativeRendererOwnership(ownsPlayback: Boolean) {
       nativeRendererOwnsPlayback = ownsPlayback
-      if (!ownsPlayback) nativeControllerRef = null
+      if (!ownsPlayback) {
+        nativeControllerRef = null
+        _nativePlaybackState.value = null
+      }
     }
 
     internal fun isNativeRendererOwner(): Boolean = nativeRendererOwnsPlayback
@@ -500,6 +506,7 @@ class MediaPlaybackService :
       if (nativeRendererOwnsPlayback) nativeControllerRef?.get() else null
 
     internal fun publishNativePlaybackUpdate(state: NativeMediaControlState) {
+      _nativePlaybackState.value = state
       val service = activeInstance ?: return
       service.serviceScope.launch {
         service.applyNativePlaybackUpdate(state)

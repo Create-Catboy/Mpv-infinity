@@ -424,6 +424,7 @@ fun BrowserGlassRouteContentHost(
   popupScene.ownerView = hostView
   val canCapture = enabled && rootCapabilities.capture
   val routeTuning = LocalGlassCustomization.current
+  val routeBackgroundColor = MaterialTheme.colorScheme.background
   val routeFrostedFast = routeTuning.frostedFast
   val routeSharedBlur = rememberSharedFrostedBlurEffect(canCapture && routeFrostedFast, routeTuning.frost)
   val routePopupSharedBlur = rememberSharedFrostedBlurEffect(canCapture && routeFrostedFast, routeTuning.frost, popupFloor = true)
@@ -505,6 +506,7 @@ fun BrowserGlassRouteContentHost(
                   navContentScene.captureScale = downscale
                   if (navLayer.renderEffect !== routeSharedBlur) navLayer.renderEffect = routeSharedBlur
                   navLayer.record(size = IntSize(capW, capH)) {
+                    drawRect(routeBackgroundColor)
                     clipRect {
                       scale(downscale, downscale, pivot = Offset.Zero) {
                         translate(top = -stripTop) { this@drawWithContent.drawContent() }
@@ -515,6 +517,7 @@ fun BrowserGlassRouteContentHost(
                   navContentScene.captureScale = 1f
                   if (navLayer.renderEffect != null) navLayer.renderEffect = null
                   navLayer.record(size = IntSize(size.width.toInt(), stripHeight)) {
+                    drawRect(routeBackgroundColor)
                     clipRect {
                       translate(top = -stripTop) { this@drawWithContent.drawContent() }
                     }

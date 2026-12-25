@@ -247,7 +247,9 @@ fun MiniPlayer(modifier: Modifier = Modifier) {
 
   val isMiniPlayerAllowed = isAudioOnlyItem || enableVideoMiniPlayer
 
-  val sessionLive = ActivityMinimizePolicy.sessionLive(currentItem != null, sessionState.phase)
+  val nativeState by MediaPlaybackService.nativePlaybackState.collectAsStateWithLifecycle()
+  val nativeLive = isServiceRunning && MediaPlaybackService.isNativeRendererOwner() && nativeState != null
+  val sessionLive = ActivityMinimizePolicy.sessionLive(currentItem != null, sessionState.phase) || nativeLive
   val isMediaActive =
     ActivityMinimizePolicy.showsMiniPlayer(isServiceRunning, activityMinimize, isAudioOnlyItem) &&
       sessionLive &&
@@ -408,13 +410,16 @@ private fun MiniPlayerContent(
   val videoWidth by PlaybackSession.propLong["video-params/w"].collectAsStateWithLifecycle()
   val videoHeight by PlaybackSession.propLong["video-params/h"].collectAsStateWithLifecycle()
 
-  val isPlaying = paused == false
-  val artist = currentItem?.artist?.takeIf { it.isNotBlank() }
+  val nativeState by MediaPlaybackService.nativePlaybackState.collectAsStateWithLifecycle()
+  val nativeActive = MediaPlaybackService.isNativeRendererOwner() && nativeState != null
+  val isPlaying = if (nativeActive) nativeState?.isPlaying == true else paused == false
+  val artist = (if (nativeActive) nativeState?.artist?.takeIf { it.isNotBlank() } else null)
+    ?: currentItem?.artist?.takeIf { it.isNotBlank() }
     ?: rawArtist?.takeIf { it.isNotBlank() }
     ?: rawAlbum?.takeIf { it.isNotBlank() }
     ?: context.getString(R.string.mini_player_unknown_artist)
-  val title =
-    queueState.currentItem?.title?.takeIf { queueState.isExplicitQueue && it.isNotBlank() }
+  val title = (if (nativeActive) nativeState?.title?.takeIf { it.isNotBlank() } else null)
+    ?: queueState.currentItem?.title?.takeIf { queueState.isExplicitQueue && it.isNotBlank() }
       ?: rawMediaTitle?.takeIf { it.isNotBlank() }
       ?: currentItem?.title?.takeIf { it.isNotBlank() }
       ?: "Media Track"

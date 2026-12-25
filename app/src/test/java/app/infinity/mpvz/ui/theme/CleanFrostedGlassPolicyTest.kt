@@ -132,7 +132,7 @@ class CleanFrostedGlassPolicyTest {
     val darkRegular = CleanFrostedGlassPolicy.playerLiveFallbackAlpha(darkTheme = true, regular = true, opacity = 0.88f)
     val darkClear = CleanFrostedGlassPolicy.playerLiveFallbackAlpha(darkTheme = true, regular = false, opacity = 0.88f)
     val lightRegular = CleanFrostedGlassPolicy.playerLiveFallbackAlpha(darkTheme = false, regular = true, opacity = 0.88f)
-    assertTrue("dark regular player sheet should stay translucent obsidian", darkRegular in 0.52f..0.72f)
+    assertTrue("dark regular player sheet should stay rich dark satin glass", darkRegular in 0.76f..0.90f)
     assertTrue("dark clear player pill should be lighter than regular sheet", darkClear < darkRegular)
     assertTrue("light regular player sheet should stay crisp satin porcelain", lightRegular in 0.76f..0.90f)
     val darkRegularMinOpacity = CleanFrostedGlassPolicy.scrimAlpha(
