@@ -133,6 +133,7 @@ internal object MusicPlaybackLauncher {
       putExtra("launch_source", launchSource)
       putExtra("media_library_audio", true)
       putExtra("is_audio", true)
+      putExtra(PlayerActivity.EXTRA_START_MINIMIZED, true)
       putExtra("title", selectedSong.title)
     }
     context.startActivity(intent)

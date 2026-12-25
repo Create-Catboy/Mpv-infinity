@@ -89,6 +89,7 @@ internal fun WaveVisualizerOverlay(
   progressProvider: () -> Float,
   trackHeight: Dp,
   modifier: Modifier = Modifier,
+  glassEnabled: Boolean = false,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -225,6 +226,7 @@ internal fun WaveVisualizerOverlay(
   val lowRibbonPath = remember { Path() }
   val midRibbonPath = remember { Path() }
   val highRibbonPath = remember { Path() }
+  val crestStrokePath = remember { Path() }
   val tones = remember(palette) { ribbonTones(palette) }
 
   Canvas(modifier = modifier) {
@@ -273,16 +275,50 @@ internal fun WaveVisualizerOverlay(
       val step = 1.dp.toPx().coerceAtLeast(1f)
       val baseline = trackTop + min(trackHalf, 1.5.dp.toPx())
       path.reset()
+      crestStrokePath.reset()
+      val startY = ribbonTop(ribbonStart)
       path.moveTo(ribbonStart, baseline)
-      path.lineTo(ribbonStart, ribbonTop(ribbonStart))
+      path.lineTo(ribbonStart, startY)
+      crestStrokePath.moveTo(ribbonStart, startY)
       var x = ribbonStart
       while (x < ribbonEnd) {
         x = min(x + step, ribbonEnd)
-        path.lineTo(x, ribbonTop(x))
+        val y = ribbonTop(x)
+        path.lineTo(x, y)
+        crestStrokePath.lineTo(x, y)
       }
       path.lineTo(ribbonEnd, baseline)
       path.close()
-      drawPath(path = path, color = color)
+      if (glassEnabled) {
+        val topY = (trackTop - lift).coerceAtLeast(0f)
+        val glassBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+          colors = listOf(
+            color.copy(alpha = (color.alpha * 0.54f).coerceIn(0.18f, 0.56f)),
+            Color.White.copy(alpha = 0.22f),
+            color.copy(alpha = (color.alpha * 0.16f).coerceIn(0.06f, 0.24f)),
+          ),
+          startY = topY,
+          endY = baseline,
+        )
+        drawPath(path = path, brush = glassBrush)
+        drawPath(
+          path = crestStrokePath,
+          brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+            colors = listOf(
+              Color.White.copy(alpha = 0.72f),
+              color.copy(alpha = 0.42f),
+            ),
+            startY = topY,
+            endY = baseline,
+          ),
+          style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 1.15.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+          ),
+        )
+      } else {
+        drawPath(path = path, color = color)
+      }
     }
 
     val rearLiftScale = ribbonLiftScale(outputVolume, loudness, lowLevel)

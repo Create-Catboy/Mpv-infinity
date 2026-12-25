@@ -691,7 +691,12 @@ private fun CrystalLensSwitch(
 ) {
   val scheme = MaterialTheme.colorScheme
   val dark = scheme.surface.luminance() < 0.5f
-  val accent = CleanFrostedGlassPolicy.vibrantAccent(scheme.primary, dark)
+  val isMonochrome = isAchromaticAccent(scheme.primary)
+  val accent = if (isMonochrome) {
+    if (dark) Color(0xFF9CA3AF) else Color(0xFF27272A)
+  } else {
+    CleanFrostedGlassPolicy.vibrantAccent(scheme.primary, dark)
+  }
   val haptics = LocalHapticFeedback.current
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val latestChecked by rememberUpdatedState(checked)
@@ -891,7 +896,7 @@ private fun CrystalLensSwitch(
         .offset { IntOffset(with(density) { thumbOffsetDp.dp.toPx() }.roundToInt(), 0) }
         .size(width = thumbWidthDp.dp, height = thumbHeightDp.dp)
         .graphicsLayer { scaleY = scaleYPop }
-        .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, dark = dark),
+        .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, dark = dark, monochrome = isMonochrome),
       contentAlignment = Alignment.Center,
     ) {
       thumbContent?.invoke()
@@ -970,7 +975,12 @@ private fun CrystalLensSlider(
   valueTooltip: ((Float) -> String)?,
 ) {
   val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val vibrantAccent = CleanFrostedGlassPolicy.vibrantAccent(accent, dark)
+  val isMonochrome = isAchromaticAccent(accent)
+  val vibrantAccent = if (isMonochrome) {
+    if (dark) Color(0xFF9CA3AF) else Color(0xFF27272A)
+  } else {
+    CleanFrostedGlassPolicy.vibrantAccent(accent, dark)
+  }
   val activeLens = pressed || touched
   val morphSpec = if (reducedMotion) snap<Float>() else spring<Float>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
   val lensMorph by animateFloatAsState(if (activeLens) 1f else 0f, morphSpec, label = "crystalSliderLens")
@@ -1031,7 +1041,7 @@ private fun CrystalLensSlider(
         Box(
           modifier = Modifier
             .size(width = widthDp.dp, height = 20.dp)
-            .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, dark = dark),
+            .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, dark = dark, monochrome = isMonochrome),
         )
       }
     },
@@ -1071,14 +1081,28 @@ private fun Modifier.crystalSliderTrack(
   }
 }
 
-private fun Modifier.crystalLensThumb(lensMorph: Float, enabled: Boolean, dark: Boolean = false): Modifier = drawWithCache {
+private fun isAchromaticAccent(color: Color): Boolean =
+  (maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)) < 0.08f
+
+private fun Modifier.crystalLensThumb(
+  lensMorph: Float,
+  enabled: Boolean,
+  dark: Boolean = false,
+  monochrome: Boolean = false,
+): Modifier = drawWithCache {
   val shadowTopLeft = Offset(0f, 1.5.dp.toPx())
   val borderStroke = Stroke((0.9f + 0.45f * lensMorph).dp.toPx())
   val radius = size.height / 2f
   val corner = CornerRadius(radius, radius)
   val shadowColor = Color.Black.copy(alpha = if (enabled) (if (dark) 0.34f - 0.10f * lensMorph else 0.22f - 0.08f * lensMorph) else 0.10f)
   val fillAlpha = (if (enabled) (if (dark) 0.92f else 0.98f) else 0.55f) * (1f - (if (dark) 0.80f else 0.66f) * lensMorph)
-  val fillColor = if (dark) {
+  val fillColor = if (monochrome) {
+    if (dark) {
+      lerp(Color(0xFF18181B), Color(0xFF27272A), lensMorph).copy(alpha = if (enabled) 0.94f else 0.52f)
+    } else {
+      lerp(Color(0xFFFAFAFA), Color(0xFFE4E4E7), lensMorph).copy(alpha = if (enabled) 0.98f else 0.58f)
+    }
+  } else if (dark) {
     lerp(Color(0xFFE4E9F2), Color(0xFF141821), lensMorph).copy(alpha = if (lensMorph > 0.01f) maxOf(fillAlpha, 0.32f * lensMorph) else fillAlpha)
   } else {
     Color.White.copy(alpha = fillAlpha)
@@ -1104,7 +1128,23 @@ private fun Modifier.crystalLensThumb(lensMorph: Float, enabled: Boolean, dark: 
   } else {
     null
   }
-  val borderBrush = if (dark) {
+  val borderBrush = if (monochrome) {
+    if (dark) {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = 0.78f),
+          Color.White.copy(alpha = 0.32f + 0.18f * lensMorph),
+        ),
+      )
+    } else {
+      Brush.verticalGradient(
+        listOf(
+          Color(0xFF18181B).copy(alpha = 0.38f),
+          Color(0xFF18181B).copy(alpha = 0.22f + 0.14f * lensMorph),
+        ),
+      )
+    }
+  } else if (dark) {
     Brush.verticalGradient(
       listOf(
         Color.White.copy(alpha = 0.44f),

@@ -27,7 +27,7 @@ class MiniPlayer1944ContractTest {
     assertTrue(m.contains("R.string.mini_player_unknown_artist"))
     assertEquals(2, Regex("basicMarquee\\(initialDelayMillis = 650\\)").findAll(m).count())
     assertEquals(2, Regex("miniMarqueeFade\\(size.width, 6.dp.toPx\\(\\), 16.dp.toPx\\(\\)\\)").findAll(m).count())
-    assertEquals(6, Regex("(?m)^\\s*MiniPlayerGlassButton\\(").findAll(m).count())
+    assertEquals(8, Regex("(?m)^\\s*MiniPlayerGlassButton\\(").findAll(m).count())
     assertTrue(m.contains("shape = CircleShape"))
     assertTrue(m.contains("shadowElevation = if (pressed && glassEnabled) 4.dp.toPx() * motionAmount else 0f"))
     assertTrue(m.contains("LocalMotionPolicy.current.reduceMotion"))

@@ -357,17 +357,8 @@ class NativeMedia3Engine internal constructor(
   private val defaultExtractorsFactory =
     androidx.media3.extractor.DefaultExtractorsFactory()
       .setSubtitleParserFactory(assSubtitleParserFactory)
-  private val extractorsFactory: ExtractorsFactory = ExtractorsFactory {
-    // Equivalent to withAssMkvSupport, but its API requires a concrete ASS factory and cannot
-    // accept the bitmap passthrough policy. Keep the same ASS/font-aware Matroska extractor.
-    defaultExtractorsFactory.createExtractors().map { extractor ->
-      if (extractor is androidx.media3.extractor.mkv.MatroskaExtractor) {
-        AssMatroskaExtractor(assSubtitleParserFactory, assHandler)
-      } else {
-        extractor
-      }
-    }.toTypedArray()
-  }
+  private val extractorsFactory: ExtractorsFactory =
+    createAssExtractorsFactory(defaultExtractorsFactory, assSubtitleParserFactory, assHandler)
   private val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
     .setSubtitleParserFactory(assSubtitleParserFactory)
   private val localMediaSourceFactory =
@@ -2631,7 +2622,13 @@ class NativeMedia3Engine internal constructor(
     localStallRecoveryAttempts = 0
     localStallFallbackEmitted = false
     invalidatePlaybackMediaItemToken()
+    onEnded = null
     onPlaybackError = null
+    miniPlayerTextureView?.let { runCatching { player.clearVideoTextureView(it) } }
+    miniPlayerTextureView = null
+    miniPlayerSurface?.let { runCatching { player.clearVideoSurface(it) } }
+    miniPlayerSurface = null
+    runCatching { player.clearVideoSurface() }
     desiredAudioSelection = null
     desiredSubtitleSelection = null
     audioSelectionRestored = false
@@ -2963,3 +2960,18 @@ class NativeMedia3Engine internal constructor(
     if (player.currentMediaItem != null) loopHandler.post(timelineRunnable)
   }
 }
+
+private fun createAssExtractorsFactory(
+  defaultExtractorsFactory: androidx.media3.extractor.DefaultExtractorsFactory,
+  assSubtitleParserFactory: NativeSubtitleParserFactory,
+  assHandler: io.github.peerless2012.ass.media.AssHandler,
+): androidx.media3.extractor.ExtractorsFactory =
+  androidx.media3.extractor.ExtractorsFactory {
+    defaultExtractorsFactory.createExtractors().map { extractor ->
+      if (extractor is androidx.media3.extractor.mkv.MatroskaExtractor) {
+        io.github.peerless2012.ass.media.extractor.AssMatroskaExtractor(assSubtitleParserFactory, assHandler)
+      } else {
+        extractor
+      }
+    }.toTypedArray()
+  }

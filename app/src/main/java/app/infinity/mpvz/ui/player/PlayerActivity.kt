@@ -1828,9 +1828,33 @@ class PlayerActivity :
   private var mpvAssetPreparationJob: Job? = null
   private var mpvCorePreparationJob: Deferred<String?>? = null
 
+  private fun updatePendingStartMinimized(sourceIntent: Intent?) {
+    val explicitStartMinimized = sourceIntent?.getBooleanExtra(EXTRA_START_MINIMIZED, false) == true
+    val openingFromUi =
+      sourceIntent?.action == MediaPlaybackService.ACTION_OPEN_PLAYER ||
+        sourceIntent?.getStringExtra("launch_source") == "notification" ||
+        sourceIntent?.getStringExtra("launch_source") == "mini_player"
+    pendingStartMinimizedAudio =
+      explicitStartMinimized && !openingFromUi && sourceIntent != null && isKnownAudioLaunch(sourceIntent)
+  }
+
+  private fun maybeCompleteStartMinimizedAudio() {
+    if (!pendingStartMinimizedAudio || isFinishing || isDestroyed) return
+    pendingStartMinimizedAudio = false
+    when (startBackgroundPlayback(allowUserPrompt = false)) {
+      BackgroundPlaybackStartResult.Started -> {
+        miniPlayerHandoffRequested = true
+        pendingBackNavigationBackgroundTransition = true
+        completePendingBackgroundHandoff()
+      }
+      else -> Unit
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    updatePendingStartMinimized(intent)
     activeNativeCloseActivity = WeakReference(this)
     startWatchStatsTicker()
     requestAudioOpenFromMini(intent)
@@ -3034,7 +3058,9 @@ class PlayerActivity :
     binding.controls.setContent {
       // The controls ComposeView sits above the native video surface. Do not draw the
       // library custom media backdrop here or it will cover the episode while audio continues.
-      MpvInfinityTheme(showCustomThemeBackdrop = false, forceDarkTheme = true) {
+      val audioOnly by viewModel.isAudioOnly.collectAsState()
+      val isAudioThemeUi = audioOnly || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
+      MpvInfinityTheme(showCustomThemeBackdrop = false, forceDarkTheme = !isAudioThemeUi) {
         val glass by androidx.compose.runtime.remember(appearancePreferences) {
           appearancePreferences.liquidGlassSurfaces.changes()
         }.collectAsState(initial = appearancePreferences.liquidGlassSurfaces.get())
@@ -3043,7 +3069,6 @@ class PlayerActivity :
         val panel by viewModel.panelShown.collectAsState()
         val volumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
         val brightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
-        val audioOnly by viewModel.isAudioOnly.collectAsState()
         val state by PlaybackSession.state.collectAsState()
         val native by nativePlaybackSnapshot.collectAsState()
         val nativeFrame by nativeFirstFrame.collectAsState()
@@ -3495,6 +3520,9 @@ class PlayerActivity :
             viewModel.showControls()
             hideMpvSurfaceForMusic()
             setOrientation()
+            if (pendingStartMinimizedAudio && hasReadyBackgroundPlaybackSession()) {
+              maybeCompleteStartMinimizedAudio()
+            }
             try {
               WindowCompat.setDecorFitsSystemWindows(window, false)
               windowInsetsController.apply {
@@ -4190,6 +4218,7 @@ class PlayerActivity :
    * Opened from the browser mini player: incremented so AudioPlayerControls can run the
    * mini-to-full expansion. Only set when the translucent window was actually granted.
    */
+  private var pendingStartMinimizedAudio: Boolean = false
   val audioOpenFromMiniRequest = androidx.compose.runtime.mutableIntStateOf(0)
   private var audioWindowBackground: android.graphics.drawable.Drawable? = null
   // player_layout's root paints opaque black for video. A translucent window alone does not
@@ -7567,6 +7596,9 @@ class PlayerActivity :
         eofAdvanceJob = null
         isAdvancingAtEof = false
         isReady = true
+        if (pendingStartMinimizedAudio) {
+          runOnUiThread { maybeCompleteStartMinimizedAudio() }
+        }
         if (playWhenFileLoaded) {
           playWhenFileLoaded = false
         }
@@ -11171,7 +11203,8 @@ class PlayerActivity :
     val phase = PlaybackSession.state.value.phase
     val mpvSessionReady = !isNativeEngineActive() &&
       (phase == PlaybackPhase.READY || phase == PlaybackPhase.BACKGROUND)
-    return isReady || mpvSessionReady || nativeEngineOrNull()?.snapshot?.value?.isReady == true
+    val audioQueued = isCurrentPlaybackAudio() && PlaybackSession.queue.value.currentItem != null
+    return isReady || mpvSessionReady || audioQueued || nativeEngineOrNull()?.snapshot?.value?.isReady == true
   }
 
   private fun startBackgroundPlaybackInternal(bindToActivity: Boolean): Boolean {
@@ -12977,6 +13010,7 @@ class PlayerActivity :
     const val TAG = "Mpv∞"
 
     const val EXTRA_PREPARED_PLAYBACK_QUEUE = "prepared_playback_queue"
+    const val EXTRA_START_MINIMIZED = "start_minimized"
     const val EXTRA_PREPARED_PLAYBACK_TOKEN = "prepared_playback_token"
     const val EXTRA_VIDEO_WIDTH = "video_width"
     const val EXTRA_VIDEO_HEIGHT = "video_height"

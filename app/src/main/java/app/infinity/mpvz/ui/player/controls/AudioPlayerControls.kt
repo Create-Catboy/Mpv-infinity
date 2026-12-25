@@ -945,6 +945,16 @@ fun AudioPlayerControls(
     }
     resetInactivityTimer()
   }
+  BackHandler(enabled = !isStandbyActive && !isLyricsFullscreen && inAppSheet == null) {
+    if (settleTarget == null) {
+      settleStart = miniGesture.progress.coerceIn(0f, 1f)
+      settleProgrammatic = true
+      settleTarget = 1f
+      settleGeneration++
+    } else {
+      currentOnBackPress()
+    }
+  }
 
   val currentPath by PlaybackSession.propString["path"].collectAsState()
   val currentStreamFilename by PlaybackSession.propString["stream-open-filename"].collectAsState()
@@ -2107,11 +2117,12 @@ fun AudioPlayerControls(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
           ) {
+            val badgeContentColor = if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface
             if (isHiRes || isLosslessCodecOrExt) {
               Text(
                 text = "∞",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = badgeContentColor,
                 modifier = Modifier.padding(end = 4.dp),
               )
             }
@@ -2128,7 +2139,7 @@ fun AudioPlayerControls(
                   fontSize = 8.5.sp,
                   letterSpacing = 0.8.sp,
                 ),
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              color = badgeContentColor,
             )
           }
         }
@@ -2808,7 +2819,7 @@ fun AudioPlayerControls(
             imageVector = Icons.RoundedFilled.SkipPrevious,
             contentDescription = if (isAudiobook) stringResource(R.string.audiobook_previous_chapter) else null,
             tint =
-              MaterialTheme.colorScheme.onSecondaryContainer.copy(
+              (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface).copy(
                 alpha = if (isAudiobook || playlistModeEnabled) 1f else 0.38f,
               ),
             modifier = Modifier.size(sideIconSize),
@@ -2858,7 +2869,7 @@ fun AudioPlayerControls(
             imageVector = Icons.RoundedFilled.SkipNext,
             contentDescription = if (isAudiobook) stringResource(R.string.audiobook_next_chapter) else null,
             tint =
-              MaterialTheme.colorScheme.onSecondaryContainer.copy(
+              (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface).copy(
                 alpha = if (isAudiobook || playlistModeEnabled) 1f else 0.38f,
               ),
             modifier = Modifier.size(sideIconSize),
@@ -2887,7 +2898,7 @@ fun AudioPlayerControls(
           Icon(
             imageVector = Icons.RoundedFilled.SkipPrevious,
             contentDescription = if (isAudiobook) stringResource(R.string.audiobook_previous_chapter) else null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = if (isAudiobook || playlistModeEnabled) 1f else 0.38f),
+            tint = (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface).copy(alpha = if (isAudiobook || playlistModeEnabled) 1f else 0.38f),
             modifier = Modifier.size(sideIconSize),
           )
         }
@@ -2931,7 +2942,7 @@ fun AudioPlayerControls(
           Icon(
             imageVector = Icons.RoundedFilled.SkipNext,
             contentDescription = if (isAudiobook) stringResource(R.string.audiobook_next_chapter) else null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = if (isAudiobook || playlistModeEnabled) 1f else 0.38f),
+            tint = (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface).copy(alpha = if (isAudiobook || playlistModeEnabled) 1f else 0.38f),
             modifier = Modifier.size(sideIconSize),
           )
         }
@@ -3062,7 +3073,7 @@ fun AudioPlayerControls(
               onLongClick = { onOpenSheet(Sheets.VisualizerStyle) },
             ) { tint ->
               AnimatedIcon(
-                imageVector = if (showVisualizer) Icons.RoundedFilled.AutoAwesome else Icons.RoundedFilled.Audiotrack,
+                imageVector = Icons.RoundedFilled.AutoAwesome,
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(iconSize),
@@ -3094,9 +3105,9 @@ fun AudioPlayerControls(
                 Icons.RoundedFilled.QueueMusic,
                 contentDescription = if (isAudiobook) stringResource(R.string.audiobook_chapters) else "Playlist",
                 tint = if (isQueueActive) {
-                  MaterialTheme.colorScheme.onPrimaryContainer
+                  if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.primary
                 } else {
-                  MaterialTheme.colorScheme.onSecondaryContainer
+                  if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.onSurface
                 },
                 modifier = Modifier.size(endIconSize),
               )
@@ -3684,22 +3695,23 @@ private fun ReactiveIconButton(
   val appearance = koinInject<AppearancePreferences>()
   val liquidGlassSurfaces by appearance.liquidGlassSurfaces.collectAsState()
   val isDarkGlass = MaterialTheme.colorScheme.background.luminance() < 0.5f
-  val lightGlassModifier = if (liquidGlassSurfaces && !isDarkGlass) {
+  val accentTint = app.infinity.mpvz.ui.theme.CleanFrostedGlassPolicy.vibrantAccent(MaterialTheme.colorScheme.primary, isDarkGlass)
+  val lightGlassModifier = if (liquidGlassSurfaces) {
     Modifier
       .clip(CircleShape)
-      .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.44f), CircleShape)
+      .background(accentTint.copy(alpha = if (isDarkGlass) 0.28f else 0.24f), CircleShape)
       .border(
-        0.85.dp,
+        0.95.dp,
         Brush.verticalGradient(
           listOf(
-            Color.White.copy(alpha = 0.78f),
-            Color.Black.copy(alpha = 0.10f),
+            Color.White.copy(alpha = if (isDarkGlass) 0.44f else 0.78f),
+            accentTint.copy(alpha = if (isDarkGlass) 0.36f else 0.38f),
           ),
         ),
         CircleShape,
       )
   } else {
-    Modifier.playerGlassPane(enabled = liquidGlassSurfaces, cornerRadius = 999.dp)
+    Modifier.playerGlassPane(enabled = false, cornerRadius = 999.dp)
   }
   val reducedMotion = AppMotion.playerReducedMotion()
 
@@ -3989,7 +4001,7 @@ private fun ExpressivePlayPauseButton(
     )
   } else null
   val playContentTint = if (playLiquidGlass) {
-    if (accentGlass.luminance() > 0.58f && !isDarkPlayGlass) MaterialTheme.colorScheme.onSurface else Color.White
+    if (isDarkPlayGlass) Color.White else MaterialTheme.colorScheme.onSurface
   } else {
     MaterialTheme.colorScheme.onPrimary
   }
