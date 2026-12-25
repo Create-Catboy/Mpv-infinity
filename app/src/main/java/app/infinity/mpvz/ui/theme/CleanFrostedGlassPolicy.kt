@@ -191,13 +191,13 @@ object CleanFrostedGlassPolicy {
   ): Float {
     val opScale = (GlassSurfacePolicy.opacity(opacity) / 0.88f).coerceIn(0.84f, 1.12f)
     val base = when {
-      darkTheme && regular -> 0.84f
+      darkTheme && regular -> 0.62f
       darkTheme -> 0.38f
       regular -> 0.84f
       else -> 0.76f
     }
     val minAlpha = if (darkTheme) 0.38f else 0.66f
-    val maxAlpha = if (darkTheme) 0.88f else 0.90f
+    val maxAlpha = if (darkTheme) 0.76f else 0.90f
     return (base * opScale).coerceIn(minAlpha, maxAlpha)
   }
 

@@ -1247,6 +1247,9 @@ class PlayerActivity :
       speed = speed,
       hasNext = hasNextQueueItem(),
       hasPrevious = hasPreviousQueueItem(),
+      hasVideo = ((snapshot?.videoWidth ?: player?.videoSize?.width ?: 0) > 0 && (snapshot?.videoHeight ?: player?.videoSize?.height ?: 0) > 0),
+      videoWidth = snapshot?.videoWidth ?: player?.videoSize?.width ?: 0,
+      videoHeight = snapshot?.videoHeight ?: player?.videoSize?.height ?: 0,
     )
   }
 
@@ -1326,6 +1329,18 @@ class PlayerActivity :
       override fun setVolumeScale(scale: Float) {
         runOnUiThread {
           nativeEngineOrNull()?.setVolumeScale(scale)
+        }
+      }
+
+      override fun attachMiniPlayerSurface(surface: android.view.Surface) {
+        runOnUiThread {
+          nativeEngineOrNull()?.attachMiniPlayerSurface(surface)
+        }
+      }
+
+      override fun detachMiniPlayerSurface(surface: android.view.Surface) {
+        runOnUiThread {
+          nativeEngineOrNull()?.detachMiniPlayerSurface(surface)
         }
       }
     }
@@ -6390,6 +6405,7 @@ class PlayerActivity :
     if ((!mpvInitialized && !isNativeEngineActive()) || !ownsPlaybackSession()) return
     if (!isInPictureInPictureMode && hasWindowFocus()) completePipExpansion()
     restoreForegroundVideoAndAmbientIfUnlocked()
+    if (isNativeEngineActive()) nativeEngineOrNull()?.restoreAttachedPlayerView()
     updateVolume()
     resumePlaybackAfterScreenUnlockIfNeeded()
     if (!screenUnlockPlaybackController.hasPendingResume()) wasPlayingBeforePause = false

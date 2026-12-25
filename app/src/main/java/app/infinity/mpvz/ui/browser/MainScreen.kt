@@ -200,6 +200,19 @@ object MainScreen : Screen {
     // Selection actions replace the navigation pill instead of stacking above it; OR-ing the
     // live selection flag keeps the pill hidden even if another screen's bottom-bar visibility
     // update reset shouldHideNavigationBar while a long-press selection is active.
+    val browserPreferences = koinInject<app.infinity.mpvz.preferences.BrowserPreferences>()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    remember(browserPreferences, context) {
+      val hasStorage =
+        (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()) ||
+          androidx.core.content.ContextCompat.checkSelfPermission(
+            context,
+            app.infinity.mpvz.utils.permission.PermissionUtils.getStoragePermission(),
+          ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      if (!browserPreferences.onboardingCompleted.get() && !hasStorage) {
+        NavigationBarState.updatePermissionState(true)
+      }
+    }
     val hideNavigationBar = NavigationBarState.shouldHideNavigationBar || NavigationBarState.isInSelectionMode
     val isPermissionDenied = NavigationBarState.isPermissionDenied
     val isDualPaneFolderSelected = NavigationBarState.isDualPaneFolderSelected

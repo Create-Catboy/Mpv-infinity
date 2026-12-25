@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
+import android.view.Surface
 import android.view.SurfaceView
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -952,7 +953,39 @@ class NativeMedia3Engine internal constructor(
     player.addAnalyticsListener(analyticsListener)
   }
 
+  private var miniPlayerSurface: Surface? = null
+
+  fun attachMiniPlayerSurface(surface: Surface) {
+    if (!surface.isValid) return
+    miniPlayerSurface = surface
+    attachedView?.player = null
+    player.setVideoSurface(surface)
+  }
+
+  fun detachMiniPlayerSurface(surface: Surface) {
+    if (miniPlayerSurface !== surface) return
+    miniPlayerSurface = null
+    player.clearVideoSurface(surface)
+    attachedView?.let { view ->
+      view.player = player
+      applyVideoViewport(view)
+      applyVideoScale()
+    }
+  }
+
+  fun restoreAttachedPlayerView() {
+    val activeMini = miniPlayerSurface ?: return
+    miniPlayerSurface = null
+    player.clearVideoSurface(activeMini)
+    attachedView?.let { view ->
+      view.player = player
+      applyVideoViewport(view)
+      applyVideoScale()
+    }
+  }
+
   fun attach(view: PlayerView) {
+    miniPlayerSurface = null
     attachedView?.player = null
     attachedView = view
     subtitleOverlay = view.rootView.findViewById(R.id.media3_subtitle_overlay)

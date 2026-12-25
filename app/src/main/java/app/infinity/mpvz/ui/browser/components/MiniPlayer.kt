@@ -424,14 +424,17 @@ private fun MiniPlayerContent(
       ?: currentItem?.title?.takeIf { it.isNotBlank() }
       ?: "Media Track"
 
-  val isVideoMode = detachedPlaybackActive && hasRealVideo && !isAudioOnlyItem && enableVideoMiniPlayer
+  val hasNativeVideo = nativeActive && nativeState?.hasVideo == true
+  val isVideoMode = detachedPlaybackActive && (hasRealVideo || hasNativeVideo) && !isAudioOnlyItem && enableVideoMiniPlayer
 
   DisposableEffect(isVideoMode) {
-    if (isVideoMode) {
+    if (isVideoMode && !MediaPlaybackService.isNativeRendererOwner()) {
       PlaybackSession.setPropertyBoolean("sub-visibility", false)
     }
     onDispose {
-      PlaybackSession.setPropertyBoolean("sub-visibility", true)
+      if (!MediaPlaybackService.isNativeRendererOwner()) {
+        PlaybackSession.setPropertyBoolean("sub-visibility", true)
+      }
     }
   }
 
@@ -626,12 +629,16 @@ private fun MiniPlayerContent(
 
     if (isVideoMode) {
       // Calculate aspect ratio for video surface container
-      val aspect = videoAspectRaw?.toFloat()
-        ?: if ((videoWidth ?: 0L) > 0L && (videoHeight ?: 0L) > 0L) {
-          videoWidth!!.toFloat() / videoHeight!!.toFloat()
-        } else {
-          16f / 9f
-        }
+      val aspect = if (hasNativeVideo && (nativeState?.videoWidth ?: 0) > 0 && (nativeState?.videoHeight ?: 0) > 0) {
+        nativeState!!.videoWidth.toFloat() / nativeState!!.videoHeight.toFloat()
+      } else {
+        videoAspectRaw?.toFloat()
+          ?: if ((videoWidth ?: 0L) > 0L && (videoHeight ?: 0L) > 0L) {
+            videoWidth!!.toFloat() / videoHeight!!.toFloat()
+          } else {
+            16f / 9f
+          }
+      }
 
       // Constrain aspect ratio between 0.5 (portrait) and 2.4 (ultrawide)
       val safeAspect = aspect.coerceIn(0.5f, 2.39f)
@@ -640,8 +647,8 @@ private fun MiniPlayerContent(
         modifier = Modifier
           .fillMaxWidth()
           .drawBehind {
-            val dur = duration?.toFloat() ?: 0f
-            val pos = positionState.value?.toFloat() ?: 0f
+            val dur = if (nativeActive) (nativeState?.durationMs?.toFloat() ?: 0f) else (duration?.toFloat() ?: 0f)
+            val pos = if (nativeActive) (nativeState?.positionMs?.toFloat() ?: 0f) else (positionState.value?.toFloat() ?: 0f)
             val progressFraction = if (dur > 0f) (pos / dur).coerceIn(0f, 1f) else 0f
             val trackY = size.height - 2.dp.toPx()
             val radius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx())
@@ -672,6 +679,10 @@ private fun MiniPlayerContent(
                 setZOrderMediaOverlay(true)
                 holder.addCallback(object : SurfaceHolder.Callback {
                   override fun surfaceCreated(holder: SurfaceHolder) {
+                    if (MediaPlaybackService.isNativeRendererOwner()) {
+                      MediaPlaybackService.activeNativeController()?.attachMiniPlayerSurface(holder.surface)
+                      return
+                    }
                     val attached =
                       PlaybackSession.bindSurface(
                         surface = holder.surface,
@@ -687,12 +698,17 @@ private fun MiniPlayerContent(
                     width: Int,
                     height: Int,
                   ) {
+                    if (MediaPlaybackService.isNativeRendererOwner()) return
                     if (holder.surface.isValid) {
                       PlaybackSession.resizeSurface(width, height, owner = this@apply)
                     }
                   }
 
                   override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    if (MediaPlaybackService.isNativeRendererOwner()) {
+                      MediaPlaybackService.activeNativeController()?.detachMiniPlayerSurface(holder.surface)
+                      return
+                    }
                     if (PlaybackSession.unbindSurface(this@apply)) {
                       PlaybackSession.setPropertyBoolean("sub-visibility", true)
                     }

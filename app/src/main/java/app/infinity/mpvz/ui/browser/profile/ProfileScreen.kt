@@ -322,21 +322,6 @@ object ProfileScreen : Screen {
           onSettingsClick = { backStack.navigateTo(PreferencesScreen) },
           title = "",
           showTitle = false,
-          additionalActions = {
-            ProfileAvatar(
-              size = 36.dp,
-              tint = MaterialTheme.colorScheme.onPrimaryContainer,
-              containerColor = MaterialTheme.colorScheme.primaryContainer,
-              contentDescription = profileName.ifBlank { stringResource(R.string.ui_profile) },
-              modifier =
-                Modifier
-                  .clip(CircleShape)
-                  .clickable {
-                    showProfileDialog = true
-                  }
-                  .padding(4.dp),
-            )
-          },
         )
       },
     ) { paddingValues ->
