@@ -375,6 +375,8 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
         putExtra("is_audio", video.isAudio)
         putExtra("title", video.displayName)
         putExtra("local_media_path", video.path)
+        if (video.width > 0) putExtra(PlayerActivity.EXTRA_VIDEO_WIDTH, video.width)
+        if (video.height > 0) putExtra(PlayerActivity.EXTRA_VIDEO_HEIGHT, video.height)
       }
     context.startActivity(intent)
   }

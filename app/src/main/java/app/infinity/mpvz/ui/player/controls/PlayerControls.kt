@@ -1566,19 +1566,9 @@ fun PlayerControls(
                 start.linkTo(parent.absoluteLeft)
                 end.linkTo(parent.absoluteRight)
                 if (isPortrait && playbackControlsPosition == PlaybackControlsPosition.BelowSeekbar) {
-                  if (areButtonsVisible) {
-                    bottom.linkTo(bottomRightControls.top, spacing.small)
-                  } else {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                  }
+                  bottom.linkTo(bottomRightControls.top, spacing.small)
                 } else if (isPortrait) {
-                  if (areButtonsVisible) {
-                    bottom.linkTo(portraitControlsAboveGroupTop, spacing.small)
-                  } else {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                  }
+                  bottom.linkTo(portraitControlsAboveGroupTop, spacing.small)
                 } else if (playbackControlsPosition == PlaybackControlsPosition.BelowSeekbar) {
                   bottom.linkTo(seekbar.top, spacing.medium)
                 } else {
@@ -1667,19 +1657,9 @@ fun PlayerControls(
                 start.linkTo(parent.absoluteLeft)
                 end.linkTo(parent.absoluteRight)
                 if (isPortrait && playbackControlsPosition == PlaybackControlsPosition.BelowSeekbar) {
-                  if (areButtonsVisible) {
-                    bottom.linkTo(bottomRightControls.top, spacing.small)
-                  } else {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                  }
+                  bottom.linkTo(bottomRightControls.top, spacing.small)
                 } else if (isPortrait) {
-                  if (areButtonsVisible) {
-                    bottom.linkTo(portraitControlsAboveGroupTop, spacing.small)
-                  } else {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                  }
+                  bottom.linkTo(portraitControlsAboveGroupTop, spacing.small)
                 } else if (playbackControlsPosition == PlaybackControlsPosition.BelowSeekbar) {
                   bottom.linkTo(parent.bottom, spacing.large)
                 } else {

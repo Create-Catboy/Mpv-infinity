@@ -11385,19 +11385,22 @@ class PlayerActivity :
     pendingBackNavigationBackgroundTransition = false
     disableVideoForBackground()
     if (isNativeEngineActive()) {
-      // Native Media3 engine is owned by PlayerActivity; bring MainActivity to the front instead
-      // of destroying PlayerActivity so browser navigation & mini-player stay accessible while
-      // Native playback and MediaSession controls remain live.
-      if (isTaskRoot) {
-        moveTaskToBack(true)
-      } else {
-        startActivity(
-          Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-          },
-        )
-      }
+      // Native Media3 engine is owned by PlayerActivity; always bring MainActivity to the front
+      // instead of destroying PlayerActivity or backgrounding the task so the explorer and
+      // mini-player stay accessible while Native playback and MediaSession controls remain live.
+      startActivity(
+        Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        },
+      )
       return
+    }
+    if (isTaskRoot) {
+      startActivity(
+        Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        },
+      )
     }
     isUserFinishing = true
     finish()

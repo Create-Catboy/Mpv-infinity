@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -696,21 +697,34 @@ private fun CrystalLensSwitch(
   val latestChecked by rememberUpdatedState(checked)
   val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
+  val scope = rememberCoroutineScope()
   var isPressed by remember { mutableStateOf(false) }
   var isDragging by remember { mutableStateOf(false) }
   var dragProgress by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+  val progressAnim = remember { Animatable(if (checked) 1f else 0f) }
+  var pendingChecked by remember { mutableStateOf<Boolean?>(null) }
+  var pendingToken by remember { mutableStateOf(0) }
 
   val posSpec = if (reducedMotion) {
     snap<Float>()
   } else {
     spring<Float>(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
   }
-  val animatedProgress by animateFloatAsState(
-    targetValue = if (checked) 1f else 0f,
-    animationSpec = posSpec,
-    label = "crystalSwitchPos",
-  )
-  val displayProgress = if (isDragging) dragProgress else animatedProgress
+  LaunchedEffect(checked) {
+    pendingChecked = null
+    if (!isDragging) {
+      progressAnim.animateTo(if (checked) 1f else 0f, posSpec)
+    }
+  }
+  LaunchedEffect(pendingToken) {
+    val expected = pendingChecked ?: return@LaunchedEffect
+    kotlinx.coroutines.delay(250L)
+    if (!isDragging && pendingChecked == expected && latestChecked != expected) {
+      pendingChecked = null
+      progressAnim.animateTo(if (latestChecked) 1f else 0f, posSpec)
+    }
+  }
+  val displayProgress = if (isDragging) dragProgress else progressAnim.value
 
   val morphSpec = if (reducedMotion) {
     snap<Float>()
@@ -765,7 +779,7 @@ private fun CrystalLensSwitch(
           var totalDx = 0f
           var totalDy = 0f
           var dragging = false
-          val startProgress = if (latestChecked) 1f else 0f
+          val startProgress = progressAnim.value
           var currentProgress = startProgress
           var lastHalf = startProgress >= 0.5f
           var lastX = down.position.x
@@ -831,6 +845,11 @@ private fun CrystalLensSwitch(
             }
           } finally {
             isPressed = false
+            if (dragging) {
+              scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                progressAnim.snapTo(currentProgress)
+              }
+            }
             isDragging = false
           }
 
@@ -843,8 +862,22 @@ private fun CrystalLensSwitch(
             } else {
               !latestChecked
             }
+            val targetProgress = if (next) 1f else 0f
             if (next != latestChecked) {
+              pendingChecked = next
+              pendingToken += 1
+              scope.launch {
+                progressAnim.animateTo(targetProgress, posSpec)
+              }
               latestOnCheckedChange?.invoke(next)
+            } else if (dragging) {
+              scope.launch {
+                progressAnim.animateTo(targetProgress, posSpec)
+              }
+            }
+          } else if (dragging) {
+            scope.launch {
+              progressAnim.animateTo(if (latestChecked) 1f else 0f, posSpec)
             }
           }
         }

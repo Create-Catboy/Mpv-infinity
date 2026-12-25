@@ -501,7 +501,9 @@ fun Modifier.liquidGlassPane(
   // Sheet text is white on dark themes and black on light ones (PlayerSheet contentColor).
   val lightText = GlassSurfacePolicy.srgbLuma(MaterialTheme.colorScheme.onSurface) >= 0.5f
   val textColor = if (lightText) Color.White else Color.Black
-  var paneBounds by remember { mutableStateOf(Rect.Zero) }
+  val paneBounds = remember { android.graphics.RectF() }
+  val windowLocation = remember { IntArray(2) }
+  val screenLocation = remember { IntArray(2) }
   // A large dp radius is commonly used for pills. Keep the shape's radius tied to
   // the actual local bounds instead of letting a wide control inherit a giant
   // rectangle-shaped shadow/material layer.
@@ -514,17 +516,10 @@ fun Modifier.liquidGlassPane(
   return this
     .onGloballyPositioned { coordinates ->
       val windowOrigin = coordinates.localToWindow(Offset.Zero)
-      val windowLocation = IntArray(2)
-      val screenLocation = IntArray(2)
       hostView.getLocationInWindow(windowLocation)
       hostView.getLocationOnScreen(screenLocation)
-      val origin = Offset(
-        windowOrigin.x + (screenLocation[0] - windowLocation[0]),
-        windowOrigin.y + (screenLocation[1] - windowLocation[1]),
-      )
-      val next = Rect(origin.x, origin.y, origin.x + coordinates.size.width,
-        origin.y + coordinates.size.height)
-      if (next != paneBounds) paneBounds = next
+      paneBounds.left = windowOrigin.x + (screenLocation[0] - windowLocation[0])
+      paneBounds.top = windowOrigin.y + (screenLocation[1] - windowLocation[1])
     }
     // Draw only the exterior contour, before clipping the material. Unlike a
     // translucent elevated Surface, no shadow footprint can show inside the pane.
@@ -720,6 +715,9 @@ fun Modifier.liquidGlassPane(
           }
           val fastAlpha = GlassSurfacePolicy.filmAlpha(rawFastAlpha, highContrast)
           drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = CornerRadius(radius))
+          if (thickSurface && backdrop != null) {
+            drawRoundRect(depthTop, cornerRadius = CornerRadius(radius))
+          }
           if (drawRim && fastOuterStroke.alpha > 0f) {
             drawRoundRect(fastOuterStroke, cornerRadius = CornerRadius(radius), style = Stroke(fastOuterStrokePx))
           }

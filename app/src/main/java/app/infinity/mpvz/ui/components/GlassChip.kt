@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -60,7 +61,10 @@ fun GlassChip(
   val scheme = MaterialTheme.colorScheme
   // SelectableChipColors is opaque to callers; glass callers provide explicit palette overrides.
   val customContainerColor = glassContainerColor?.takeIf { it != Color.Unspecified }
-  val customLabelColor = glassContentColor?.takeIf { it != Color.Unspecified }
+  val surfaceLuminance = scheme.surface.luminance()
+  val customLabelColor = glassContentColor?.takeIf { it != Color.Unspecified }?.takeIf { label ->
+    kotlin.math.abs(label.luminance() - surfaceLuminance) >= 0.25f
+  }
   val fill = GlassChipMaterial.fill(
     selected = selected,
     enabled = enabled,
