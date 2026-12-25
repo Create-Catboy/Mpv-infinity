@@ -52,6 +52,8 @@ interface NativeMediaControlController {
   fun setVolumeScale(scale: Float)
   fun attachMiniPlayerSurface(surface: android.view.Surface) {}
   fun detachMiniPlayerSurface(surface: android.view.Surface) {}
+  fun attachMiniPlayerTextureView(textureView: android.view.TextureView) {}
+  fun detachMiniPlayerTextureView(textureView: android.view.TextureView) {}
 }
 
 /**

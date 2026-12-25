@@ -670,6 +670,22 @@ private fun MiniPlayerContent(
             .background(Color.Black),
           contentAlignment = Alignment.Center,
         ) {
+          if (hasNativeVideo) {
+            AndroidView(
+              modifier = Modifier.fillMaxSize(),
+              factory = { viewContext ->
+                android.view.TextureView(viewContext).apply {
+                  MediaPlaybackService.activeNativeController()?.attachMiniPlayerTextureView(this)
+                }
+              },
+              update = { textureView ->
+                MediaPlaybackService.activeNativeController()?.attachMiniPlayerTextureView(textureView)
+              },
+              onRelease = { textureView ->
+                MediaPlaybackService.activeNativeController()?.detachMiniPlayerTextureView(textureView)
+              },
+            )
+          } else {
           AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { viewContext ->
@@ -717,6 +733,7 @@ private fun MiniPlayerContent(
               }
             },
           )
+          }
         }
 
         Spacer(modifier = Modifier.width(10.dp))

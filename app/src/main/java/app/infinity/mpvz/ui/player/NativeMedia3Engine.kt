@@ -954,6 +954,25 @@ class NativeMedia3Engine internal constructor(
   }
 
   private var miniPlayerSurface: Surface? = null
+  private var miniPlayerTextureView: android.view.TextureView? = null
+
+  fun attachMiniPlayerTextureView(textureView: android.view.TextureView) {
+    miniPlayerTextureView = textureView
+    miniPlayerSurface = null
+    attachedView?.player = null
+    player.setVideoTextureView(textureView)
+  }
+
+  fun detachMiniPlayerTextureView(textureView: android.view.TextureView) {
+    if (miniPlayerTextureView !== textureView) return
+    miniPlayerTextureView = null
+    player.clearVideoTextureView(textureView)
+    attachedView?.let { view ->
+      view.player = player
+      applyVideoViewport(view)
+      applyVideoScale()
+    }
+  }
 
   fun attachMiniPlayerSurface(surface: Surface) {
     if (!surface.isValid) return
@@ -974,9 +993,13 @@ class NativeMedia3Engine internal constructor(
   }
 
   fun restoreAttachedPlayerView() {
-    val activeMini = miniPlayerSurface ?: return
+    val activeMiniSurface = miniPlayerSurface
+    val activeMiniTex = miniPlayerTextureView
+    if (activeMiniSurface == null && activeMiniTex == null) return
     miniPlayerSurface = null
-    player.clearVideoSurface(activeMini)
+    miniPlayerTextureView = null
+    if (activeMiniSurface != null) player.clearVideoSurface(activeMiniSurface)
+    if (activeMiniTex != null) player.clearVideoTextureView(activeMiniTex)
     attachedView?.let { view ->
       view.player = player
       applyVideoViewport(view)
@@ -986,6 +1009,7 @@ class NativeMedia3Engine internal constructor(
 
   fun attach(view: PlayerView) {
     miniPlayerSurface = null
+    miniPlayerTextureView = null
     attachedView?.player = null
     attachedView = view
     subtitleOverlay = view.rootView.findViewById(R.id.media3_subtitle_overlay)

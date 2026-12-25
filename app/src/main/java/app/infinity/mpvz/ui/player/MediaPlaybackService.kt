@@ -2461,6 +2461,17 @@ class MediaPlaybackService :
     lastNativeThumbnailUri = uri
     serviceScope.launch(Dispatchers.IO) {
       val bitmap = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+          if (uri.startsWith("content://")) {
+            runCatching {
+              contentResolver.loadThumbnail(android.net.Uri.parse(uri), android.util.Size(512, 512), null)
+            }.getOrNull()?.let { return@runCatching it }
+          } else if (!uri.startsWith("http://") && !uri.startsWith("https://") && !uri.startsWith("file://")) {
+            runCatching {
+              android.media.ThumbnailUtils.createVideoThumbnail(java.io.File(uri), android.util.Size(512, 512), null)
+            }.getOrNull()?.let { return@runCatching it }
+          }
+        }
         val retriever = android.media.MediaMetadataRetriever()
         try {
           if (uri.startsWith("content://") || uri.startsWith("file://")) {
@@ -2470,20 +2481,27 @@ class MediaPlaybackService :
           } else {
             return@runCatching null
           }
-          if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
-            retriever.getScaledFrameAtTime(
-              5_000_000L,
-              android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-              512,
-              512,
-            ) ?: retriever.getScaledFrameAtTime(
-              0L,
-              android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-              512,
-              512,
-            )
+          val rawFrame =
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+              runCatching {
+                retriever.getScaledFrameAtTime(5_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
+              }.getOrNull()
+                ?: runCatching {
+                  retriever.getScaledFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
+                }.getOrNull()
+                ?: retriever.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: retriever.getFrameAtTime(-1L)
+            } else {
+              retriever.getFrameAtTime(5_000_000L) ?: retriever.getFrameAtTime(0L) ?: retriever.getFrameAtTime(-1L)
+            }
+          val rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+          if (rawFrame != null && rotation != 0) {
+            val matrix = android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }
+            val rotated = Bitmap.createBitmap(rawFrame, 0, 0, rawFrame.width, rawFrame.height, matrix, true)
+            if (rotated !== rawFrame) rawFrame.recycle()
+            rotated
           } else {
-            retriever.getFrameAtTime(5_000_000L) ?: retriever.getFrameAtTime(0L)
+            rawFrame
           }
         } finally {
           runCatching { retriever.release() }

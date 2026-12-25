@@ -33,28 +33,6 @@ fun IconSwitch(
     modifier = modifier,
     enabled = enabled,
     colors = colors,
-    thumbContent = {
-      Crossfade(
-        targetState = checked,
-        animationSpec = tween(durationMillis = 200),
-        label = "SwitchIconAnimation",
-      ) { isChecked ->
-        if (isChecked) {
-          Icon(
-            Icons.RoundedFilled.Check,
-            contentDescription = null,
-            modifier = Modifier.size(SwitchDefaults.IconSize),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-          )
-        } else {
-          Icon(
-            Icons.RoundedFilled.Close,
-            contentDescription = null,
-            modifier = Modifier.size(SwitchDefaults.IconSize),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-    },
+    thumbContent = null,
   )
 }

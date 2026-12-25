@@ -290,6 +290,7 @@ private fun ThemeTransitionContent(content: @Composable () -> Unit) {
 fun MpvInfinityTheme(
   transitionState: ThemeTransitionState = rememberThemeTransitionState(),
   showCustomThemeBackdrop: Boolean = true,
+  forceDarkTheme: Boolean = false,
   content: @Composable () -> Unit,
 ) {
   val preferences = koinInject<AppearancePreferences>()
@@ -351,10 +352,14 @@ fun MpvInfinityTheme(
     }
 
   val useDarkTheme =
-    when (darkMode) {
-      DarkMode.Dark -> true
-      DarkMode.Light -> false
-      DarkMode.System -> darkTheme
+    if (forceDarkTheme) {
+      true
+    } else {
+      when (darkMode) {
+        DarkMode.Dark -> true
+        DarkMode.Light -> false
+        DarkMode.System -> darkTheme
+      }
     }
 
   // A custom selection is a complete theme, not a layer on top of the

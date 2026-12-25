@@ -1343,6 +1343,18 @@ class PlayerActivity :
           nativeEngineOrNull()?.detachMiniPlayerSurface(surface)
         }
       }
+
+      override fun attachMiniPlayerTextureView(textureView: android.view.TextureView) {
+        runOnUiThread {
+          nativeEngineOrNull()?.attachMiniPlayerTextureView(textureView)
+        }
+      }
+
+      override fun detachMiniPlayerTextureView(textureView: android.view.TextureView) {
+        runOnUiThread {
+          nativeEngineOrNull()?.detachMiniPlayerTextureView(textureView)
+        }
+      }
     }
 
   override fun nativeSetHorizontalFlip(enabled: Boolean) {
@@ -3022,7 +3034,7 @@ class PlayerActivity :
     binding.controls.setContent {
       // The controls ComposeView sits above the native video surface. Do not draw the
       // library custom media backdrop here or it will cover the episode while audio continues.
-      MpvInfinityTheme(showCustomThemeBackdrop = false) {
+      MpvInfinityTheme(showCustomThemeBackdrop = false, forceDarkTheme = true) {
         val glass by androidx.compose.runtime.remember(appearancePreferences) {
           appearancePreferences.liquidGlassSurfaces.changes()
         }.collectAsState(initial = appearancePreferences.liquidGlassSurfaces.get())
@@ -11401,6 +11413,7 @@ class PlayerActivity :
     pendingBackNavigationBackgroundTransition = false
     disableVideoForBackground()
     if (isNativeEngineActive()) {
+      MediaPlaybackService.publishNativePlaybackUpdate(buildNativeMediaControlState())
       // Native Media3 engine is owned by PlayerActivity; always bring MainActivity to the front
       // instead of destroying PlayerActivity or backgrounding the task so the explorer and
       // mini-player stay accessible while Native playback and MediaSession controls remain live.
