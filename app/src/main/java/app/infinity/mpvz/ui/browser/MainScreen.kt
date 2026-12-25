@@ -613,11 +613,11 @@ private fun ExpressivePillNavigationBar(
     when (tab) {
       MainScreen.MainTab.HOME -> 92.dp
       MainScreen.MainTab.MUSIC -> 92.dp
-      MainScreen.MainTab.RECENTS -> 104.dp
-      MainScreen.MainTab.PLAYLISTS -> 108.dp
-      MainScreen.MainTab.NETWORK -> 106.dp
+      MainScreen.MainTab.RECENTS -> 110.dp
+      MainScreen.MainTab.PLAYLISTS -> 114.dp
+      MainScreen.MainTab.NETWORK -> 112.dp
       MainScreen.MainTab.JELLYFIN -> 120.dp
-      MainScreen.MainTab.NAVIDROME -> 108.dp
+      MainScreen.MainTab.NAVIDROME -> 132.dp
       MainScreen.MainTab.AUDIOBOOKS -> 144.dp
       MainScreen.MainTab.PROFILE -> 100.dp
     }
