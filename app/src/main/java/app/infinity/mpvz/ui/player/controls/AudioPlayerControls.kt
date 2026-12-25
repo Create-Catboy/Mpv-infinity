@@ -945,16 +945,6 @@ fun AudioPlayerControls(
     }
     resetInactivityTimer()
   }
-  BackHandler(enabled = !isStandbyActive && !isLyricsFullscreen && inAppSheet == null) {
-    if (settleTarget == null) {
-      settleStart = miniGesture.progress.coerceIn(0f, 1f)
-      settleProgrammatic = true
-      settleTarget = 1f
-      settleGeneration++
-    } else {
-      currentOnBackPress()
-    }
-  }
 
   val currentPath by PlaybackSession.propString["path"].collectAsState()
   val currentStreamFilename by PlaybackSession.propString["stream-open-filename"].collectAsState()
@@ -1596,6 +1586,16 @@ fun AudioPlayerControls(
   // Mornye-style handoff state: programmatic runs (minimize button, open from the mini
   // player) ease over 300/400 ms; finger releases keep the linear mapping and settle fast.
   var settleProgrammatic by remember { mutableStateOf(false) }
+  BackHandler(enabled = !isStandbyActive && !isLyricsFullscreen && inAppSheet == null) {
+    if (settleTarget == null) {
+      settleStart = miniGesture.progress.coerceIn(0f, 1f)
+      settleProgrammatic = true
+      settleTarget = 1f
+      settleGeneration++
+    } else {
+      currentOnBackPress()
+    }
+  }
   var transitionTranslucent by remember { mutableStateOf(false) }
   var lastDragDownward by remember { mutableStateOf(false) }
   // Finger velocity at release (px/s, down positive); the settle spring starts from it.

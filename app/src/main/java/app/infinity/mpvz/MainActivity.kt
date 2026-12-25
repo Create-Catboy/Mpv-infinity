@@ -571,7 +571,7 @@ class MainActivity : AppCompatActivity() {
     syncSystemBarAppearance(isDarkMode)
   }
 
-  private fun syncSystemBarAppearance(isDarkMode: Boolean = appliedEdgeToEdgeDarkMode ?: isSystemNightMode()) {
+  private fun syncSystemBarAppearance(isDarkMode: Boolean = appliedEdgeToEdgeDarkMode ?: isSystemInDarkThemeFromResources()) {
     val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
     controller.isAppearanceLightStatusBars = !isDarkMode
     controller.isAppearanceLightNavigationBars = !isDarkMode
