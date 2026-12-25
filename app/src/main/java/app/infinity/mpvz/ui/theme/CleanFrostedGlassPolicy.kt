@@ -132,7 +132,7 @@ object CleanFrostedGlassPolicy {
     }
     val minAlpha = when {
       darkTheme && regular -> 0.62f
-      darkTheme -> 0.38f
+      darkTheme -> 0.40f
       regular -> 0.78f
       else -> 0.68f
     }

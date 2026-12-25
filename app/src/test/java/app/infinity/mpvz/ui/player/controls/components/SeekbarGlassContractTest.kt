@@ -36,7 +36,7 @@ class SeekbarGlassContractTest {
     val audio = source("ui/player/controls/AudioPlayerControls.kt")
     val musicSeekbar = audio.substringAfter("val seekbarView = @Composable {")
       .substringBefore("val playbackControlsRow = @Composable {")
-    assertTrue(musicSeekbar.contains("glassTrackEnabled = false"))
+    assertTrue(musicSeekbar.contains("glassTrackEnabled = liquidGlassSurfaces"))
 
     val musicLibrary = source("ui/browser/music/MusicLibraryViewModel.kt")
     val playSong = musicLibrary.substringAfter("fun playSong(").substringBefore("fun playAllSongs(")
