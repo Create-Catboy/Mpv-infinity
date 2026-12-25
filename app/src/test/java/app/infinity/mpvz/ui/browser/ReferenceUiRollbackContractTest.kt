@@ -45,7 +45,7 @@ class ReferenceUiRollbackContractTest {
       // Build 1910: player sheets opt into the centralized inner thickness bands.
       // Build 1910 integration: edge-attached landscape sheets draw one rim on the asymmetric shape.
       // mpvRx mini-player port: extracted PlayerSheetDragHandle (slim centered bar) for the remodeled mini player.
-      "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerSheet.kt" to "289e1f9fb004290cb8a6834d88ac682e441e34057fa2d3ba40fd57090f133bf4",
+      "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerSheet.kt" to "cc4f6b484b484ee83ffaf9d036ccadce5107e0fea0c8602e87bd542310e62c52",
       "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerGlassOverlays.kt" to "82a115d195711b391235b5f32a4d7b2bac75e494aef0ff22be55251f9307b54f",
     )
     expected.forEach { (path, digest) -> assertEquals(path, digest, sha(read(path))) }
@@ -830,7 +830,7 @@ half4 main(float2 p) {
     // Owner-requested removal of the legacy streaming screen changes this navigation-only fingerprint.
     // mpvRx Profile tab: a fifth navigation entry joins the pill, changing the fingerprint again.
     // Glass nav contrast fix: use onSurface on the translucent glass pill (black in light, white in dark).
-    assertEquals("3138384e80f6046f52d23454bc21e93be4dee91e3428011c0a71f5161e7e9ed9", sha(navBody))
+    assertEquals("02a8b340619d34a9a8094dde9c4a3b86f158eeae77806e82b09390fcd04c5574", sha(navBody))
     val scene = read("app/src/main/java/app/infinity/mpvz/ui/theme/BrowserGlassScene.kt")
     val lensStart = scene.indexOf("internal const val BROWSER_LENS")
     val q = scene.indexOf("\"\"\"", lensStart)
