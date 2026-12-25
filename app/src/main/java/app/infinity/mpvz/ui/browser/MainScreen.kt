@@ -201,12 +201,12 @@ object MainScreen : Screen {
     // live selection flag keeps the pill hidden even if another screen's bottom-bar visibility
     // update reset shouldHideNavigationBar while a long-press selection is active.
     val browserPreferences = koinInject<app.infinity.mpvz.preferences.BrowserPreferences>()
-    val context = androidx.compose.ui.platform.LocalContext.current
-    remember(browserPreferences, context) {
+    val permissionCheckContext = androidx.compose.ui.platform.LocalContext.current
+    remember(browserPreferences, permissionCheckContext) {
       val hasStorage =
         (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()) ||
           androidx.core.content.ContextCompat.checkSelfPermission(
-            context,
+            permissionCheckContext,
             app.infinity.mpvz.utils.permission.PermissionUtils.getStoragePermission(),
           ) == android.content.pm.PackageManager.PERMISSION_GRANTED
       if (!browserPreferences.onboardingCompleted.get() && !hasStorage) {
