@@ -224,30 +224,6 @@ private suspend fun frostGlassFrame(bitmap: Bitmap, strength: Float): Bitmap? = 
     // Frosted (Fast) mode: normalize the opt-in Telegram-style fast path before checking the
     // baseline LiquidGlassBackdrop fingerprint so the default path remains bit-exact.
     val frostedFast = listOf(
-      """  val paneBounds = remember { object { var left = 0f; var top = 0f } }
-  val windowLocation = remember { IntArray(2) }
-  val screenLocation = remember { IntArray(2) }""" to
-        """  var paneBounds by remember { mutableStateOf(Rect.Zero) }""",
-      """      hostView.getLocationInWindow(windowLocation)
-      hostView.getLocationOnScreen(screenLocation)
-      paneBounds.left = windowOrigin.x + (screenLocation[0] - windowLocation[0])
-      paneBounds.top = windowOrigin.y + (screenLocation[1] - windowLocation[1])""" to
-        """      val windowLocation = IntArray(2)
-      val screenLocation = IntArray(2)
-      hostView.getLocationInWindow(windowLocation)
-      hostView.getLocationOnScreen(screenLocation)
-      val origin = Offset(
-        windowOrigin.x + (screenLocation[0] - windowLocation[0]),
-        windowOrigin.y + (screenLocation[1] - windowLocation[1]),
-      )
-      val next = Rect(origin.x, origin.y, origin.x + coordinates.size.width,
-        origin.y + coordinates.size.height)
-      if (next != paneBounds) paneBounds = next""",
-      """          drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = CornerRadius(radius))
-          if (thickSurface && backdrop != null) {
-            drawRoundRect(depthTop, cornerRadius = CornerRadius(radius))
-          }""" to
-        """          drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = CornerRadius(radius))""",
       """  val tint = MaterialTheme.colorScheme.surfaceContainerHigh
   val frostedFast = tuning.frostedFast
   val darkTheme = GlassSurfacePolicy.srgbLuma(MaterialTheme.colorScheme.surface) < 0.5f""" to
