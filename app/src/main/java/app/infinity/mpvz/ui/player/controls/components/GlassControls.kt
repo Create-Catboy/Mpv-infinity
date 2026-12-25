@@ -891,7 +891,7 @@ private fun CrystalLensSwitch(
         .offset { IntOffset(with(density) { thumbOffsetDp.dp.toPx() }.roundToInt(), 0) }
         .size(width = thumbWidthDp.dp, height = thumbHeightDp.dp)
         .graphicsLayer { scaleY = scaleYPop }
-        .crystalLensThumb(lensMorph = lensMorph, enabled = enabled),
+        .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, dark = dark),
       contentAlignment = Alignment.Center,
     ) {
       thumbContent?.invoke()
@@ -1031,7 +1031,7 @@ private fun CrystalLensSlider(
         Box(
           modifier = Modifier
             .size(width = widthDp.dp, height = 20.dp)
-            .crystalLensThumb(lensMorph = lensMorph, enabled = enabled),
+            .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, dark = dark),
         )
       }
     },
@@ -1071,34 +1071,57 @@ private fun Modifier.crystalSliderTrack(
   }
 }
 
-private fun Modifier.crystalLensThumb(lensMorph: Float, enabled: Boolean): Modifier = drawWithCache {
+private fun Modifier.crystalLensThumb(lensMorph: Float, enabled: Boolean, dark: Boolean = false): Modifier = drawWithCache {
   val shadowTopLeft = Offset(0f, 1.5.dp.toPx())
   val borderStroke = Stroke((0.9f + 0.45f * lensMorph).dp.toPx())
   val radius = size.height / 2f
   val corner = CornerRadius(radius, radius)
-  val shadowColor = Color.Black.copy(alpha = if (enabled) (0.22f - 0.08f * lensMorph) else 0.10f)
-  val fillAlpha = (if (enabled) 0.98f else 0.55f) * (1f - 0.66f * lensMorph)
-  val fillColor = Color.White.copy(alpha = fillAlpha)
+  val shadowColor = Color.Black.copy(alpha = if (enabled) (if (dark) 0.34f - 0.10f * lensMorph else 0.22f - 0.08f * lensMorph) else 0.10f)
+  val fillAlpha = (if (enabled) (if (dark) 0.92f else 0.98f) else 0.55f) * (1f - (if (dark) 0.80f else 0.66f) * lensMorph)
+  val fillColor = if (dark) {
+    lerp(Color(0xFFE4E9F2), Color(0xFF141821), lensMorph).copy(alpha = if (lensMorph > 0.01f) maxOf(fillAlpha, 0.32f * lensMorph) else fillAlpha)
+  } else {
+    Color.White.copy(alpha = fillAlpha)
+  }
   val lensSheen = if (lensMorph > 0.01f) {
-    Brush.verticalGradient(
-      listOf(
-        Color.White.copy(alpha = 0.55f * lensMorph),
-        Color.Transparent,
-        Color.White.copy(alpha = 0.25f * lensMorph),
-      ),
-    )
+    if (dark) {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = 0.18f * lensMorph),
+          Color.Black.copy(alpha = 0.24f * lensMorph),
+          Color.White.copy(alpha = 0.08f * lensMorph),
+        ),
+      )
+    } else {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = 0.55f * lensMorph),
+          Color.Transparent,
+          Color.White.copy(alpha = 0.25f * lensMorph),
+        ),
+      )
+    }
   } else {
     null
   }
-  val borderBrush = Brush.verticalGradient(
-    listOf(
-      Color.White.copy(alpha = 0.92f),
-      Color.White.copy(alpha = 0.35f + 0.35f * lensMorph),
-    ),
-  )
+  val borderBrush = if (dark) {
+    Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = 0.44f),
+        Color.White.copy(alpha = 0.14f + 0.14f * lensMorph),
+      ),
+    )
+  } else {
+    Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = 0.92f),
+        Color.White.copy(alpha = 0.35f + 0.35f * lensMorph),
+      ),
+    )
+  }
   onDrawBehind {
     drawRoundRect(color = shadowColor, topLeft = shadowTopLeft, size = size, cornerRadius = corner)
-    // Solid glossy white at rest; smoothly morphs into a clear crystal magnifying lens when pressed.
+    // Glossy at rest; smoothly morphs into a smoked dark crystal lens in dark mode or clear crystal lens in light mode when pressed.
     drawRoundRect(color = fillColor, cornerRadius = corner)
     if (lensSheen != null) {
       drawRoundRect(brush = lensSheen, cornerRadius = corner)

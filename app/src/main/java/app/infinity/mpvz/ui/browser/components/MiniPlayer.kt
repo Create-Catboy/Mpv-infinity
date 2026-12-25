@@ -828,170 +828,257 @@ private fun MiniPlayerContent(
       // to the play head underneath the controls. It is painted in the draw phase so the
       // once-a-second position ticks repaint instead of recomposing the glass.
       val pillBase =
-        miniAmbient?.copy(alpha = 0.55f)
-          ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
-      val pillFillStart = MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
-      val pillFillEnd = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-      val pillPlayhead = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
-      Row(
+        miniAmbient?.copy(alpha = if (glassEnabled) 0.24f else 0.55f)
+          ?: if (glassEnabled) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+      val accentColor = MaterialTheme.colorScheme.primary
+      val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+      var scrubFraction by remember { mutableStateOf<Float?>(null) }
+      val durSec = duration?.toFloat() ?: 0f
+      val posSec = positionState.value?.toFloat() ?: 0f
+      val liveFraction = if (durSec > 0f) (posSec / durSec).coerceIn(0f, 1f) else 0f
+      val displayFraction = scrubFraction ?: liveFraction
+
+      fun seekToFraction(targetFraction: Float) {
+        if (durSec <= 0f) return
+        val clamped = targetFraction.coerceIn(0f, 1f)
+        val targetSeconds = (clamped * durSec).toDouble()
+        if (nativeActive) {
+          MediaPlaybackService.activeNativeController()?.seekTo((targetSeconds * 1000.0).toLong())
+        } else {
+          PlaybackSession.command("seek", targetSeconds.toString(), "absolute")
+        }
+      }
+
+      Column(
         modifier = Modifier
           .fillMaxWidth()
-          .drawBehind {
-            drawRect(pillBase)
-            val dur = duration?.toFloat() ?: 0f
-            val pos = positionState.value?.toFloat() ?: 0f
-            val fraction = if (dur > 0f) (pos / dur).coerceIn(0f, 1f) else 0f
-            if (fraction > 0f) {
-              val filled = size.width * fraction
-              drawRect(
-                brush = Brush.horizontalGradient(
-                  colors = listOf(pillFillStart, pillFillEnd),
-                  startX = 0f,
-                  endX = size.width,
-                ),
-                size = Size(filled, size.height),
-              )
-              val headX = (filled - 1.dp.toPx()).coerceAtLeast(0f)
-              drawRect(
-                color = pillPlayhead,
-                topLeft = androidx.compose.ui.geometry.Offset(headX, 0f),
-                size = Size(1.5.dp.toPx(), size.height),
-              )
-            }
-          }
-          .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+          .background(pillBase)
+          .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
       ) {
-        // Music Cover Art
-        Box(
-          modifier = Modifier
-            .size(48.dp)
-            .onGloballyPositioned { coordinates ->
-              miniArtworkBounds = coordinates.miniPlayerScreenBounds(hostView)
-              publishMiniTransitionGeometry()
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          // Music Cover Art
+          Box(
+            modifier = Modifier
+              .size(44.dp)
+              .onGloballyPositioned { coordinates ->
+                miniArtworkBounds = coordinates.miniPlayerScreenBounds(hostView)
+                publishMiniTransitionGeometry()
+              }
+              .clip(RoundedCornerShape(10.dp))
+              .background(MaterialTheme.colorScheme.surfaceVariant),
+            contentAlignment = Alignment.Center,
+          ) {
+            val artworkImageBitmap = remember(coverArt?.bitmap) { coverArt?.bitmap?.asImageBitmap() }
+            val animatedDrawable = rememberMotionArtworkDrawable(coverArt?.motionArtwork)
+            if (animatedDrawable != null) {
+              MotionArtworkImage(animatedDrawable, isPlaying, modifier = Modifier.fillMaxSize())
+            } else if (artworkImageBitmap != null) {
+              Image(
+                bitmap = artworkImageBitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+              )
+            } else {
+              Icon(
+                imageVector = Icons.RoundedFilled.Audiotrack,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(22.dp),
+              )
             }
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-          contentAlignment = Alignment.Center,
-        ) {
-          val artworkImageBitmap = remember(coverArt?.bitmap) { coverArt?.bitmap?.asImageBitmap() }
-          val animatedDrawable = rememberMotionArtworkDrawable(coverArt?.motionArtwork)
-          if (animatedDrawable != null) {
-            MotionArtworkImage(animatedDrawable, isPlaying, modifier = Modifier.fillMaxSize())
-          } else if (artworkImageBitmap != null) {
-            Image(
-              bitmap = artworkImageBitmap,
-              contentDescription = null,
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.fillMaxSize(),
-            )
-          } else {
-            Icon(
-              imageVector = Icons.RoundedFilled.Audiotrack,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(24.dp),
-            )
           }
-        }
 
-        Spacer(modifier = Modifier.width(12.dp))
+          Spacer(modifier = Modifier.width(10.dp))
 
-        // Title & Track Status
-        Column(
-          modifier = Modifier.weight(1f),
-          verticalArrangement = Arrangement.Center,
-        ) {
-          key(currentItem?.stableId ?: currentItem?.originalUri) {
+          // Title & Artist
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+          ) {
+            key(currentItem?.stableId ?: currentItem?.originalUri) {
+              Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                  .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                  .drawWithContent {
+                    drawContent()
+                    drawRect(miniMarqueeFade(size.width, 6.dp.toPx(), 16.dp.toPx()), blendMode = BlendMode.DstIn)
+                  }
+                  .basicMarquee(initialDelayMillis = 650),
+              )
+            }
             Text(
-              text = title,
-              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-              color = MaterialTheme.colorScheme.onSurface,
+              text = artist,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                  drawContent()
-                  drawRect(miniMarqueeFade(size.width, 6.dp.toPx(), 16.dp.toPx()), blendMode = BlendMode.DstIn)
-                }
-                .basicMarquee(initialDelayMillis = 650),
             )
           }
-          Text(
-            text = artist,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-          )
-        }
 
-        Spacer(modifier = Modifier.width(8.dp))
+          Spacer(modifier = Modifier.width(4.dp))
 
-        // Play / Pause Action Button
-        MiniPlayerGlassButton(
-          glassEnabled = glassEnabled,
-          opacity = glassOpacity,
-          highlight = glassHighlight,
-          onClick = {
-            context.startService(
-              Intent(context, MediaPlaybackService::class.java).setAction(
-                MediaPlaybackService.ACTION_NOTIFICATION_PLAY_PAUSE,
-              ),
-            )
-          },
-        ) {
-          AnimatedContent(
-            targetState = isPlaying,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            label = "mini_play_pause",
-          ) { playing ->
+          // Previous Track Action Button
+          MiniPlayerGlassButton(
+            glassEnabled = glassEnabled,
+            opacity = glassOpacity,
+            highlight = glassHighlight,
+            onClick = {
+              context.startService(
+                Intent(context, MediaPlaybackService::class.java).setAction(
+                  MediaPlaybackService.ACTION_NOTIFICATION_PREVIOUS,
+                ),
+              )
+            },
+          ) {
             Icon(
-              imageVector = if (playing) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
-              contentDescription = stringResource(if (playing) R.string.downloads_pause else R.string.ui_play),
+              imageVector = Icons.RoundedFilled.SkipPrevious,
+              contentDescription = stringResource(R.string.pref_gesture_media_previous),
               tint = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(26.dp),
+              modifier = Modifier.size(22.dp),
+            )
+          }
+
+          Spacer(modifier = Modifier.width(4.dp))
+
+          // Play / Pause Action Button
+          MiniPlayerGlassButton(
+            glassEnabled = glassEnabled,
+            opacity = glassOpacity,
+            highlight = glassHighlight,
+            onClick = {
+              context.startService(
+                Intent(context, MediaPlaybackService::class.java).setAction(
+                  MediaPlaybackService.ACTION_NOTIFICATION_PLAY_PAUSE,
+                ),
+              )
+            },
+          ) {
+            AnimatedContent(
+              targetState = isPlaying,
+              transitionSpec = { fadeIn() togetherWith fadeOut() },
+              label = "mini_play_pause",
+            ) { playing ->
+              Icon(
+                imageVector = if (playing) Icons.RoundedFilled.Pause else Icons.RoundedFilled.PlayArrow,
+                contentDescription = stringResource(if (playing) R.string.downloads_pause else R.string.ui_play),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp),
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.width(4.dp))
+
+          // Next Track Action Button
+          MiniPlayerGlassButton(
+            glassEnabled = glassEnabled,
+            opacity = glassOpacity,
+            highlight = glassHighlight,
+            onClick = {
+              context.startService(
+                Intent(context, MediaPlaybackService::class.java).setAction(
+                  MediaPlaybackService.ACTION_NOTIFICATION_NEXT,
+                ),
+              )
+            },
+          ) {
+            Icon(
+              imageVector = Icons.RoundedFilled.SkipNext,
+              contentDescription = stringResource(R.string.ui_next),
+              tint = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+
+          Spacer(modifier = Modifier.width(4.dp))
+
+          // Close Action Button
+          MiniPlayerGlassButton(
+            glassEnabled = glassEnabled,
+            opacity = glassOpacity,
+            highlight = glassHighlight,
+            onClick = { dismissPlayer() },
+          ) {
+            Icon(
+              imageVector = Icons.RoundedFilled.Close,
+              contentDescription = stringResource(R.string.ui_close),
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(18.dp),
             )
           }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
-        // Next Track Action Button
-        MiniPlayerGlassButton(
-          glassEnabled = glassEnabled,
-          opacity = glassOpacity,
-          highlight = glassHighlight,
-          onClick = {
-            context.startService(
-              Intent(context, MediaPlaybackService::class.java).setAction(
-                MediaPlaybackService.ACTION_NOTIFICATION_NEXT,
-              ),
-            )
-          },
-        ) {
-          Icon(
-            imageVector = Icons.RoundedFilled.SkipNext,
-            contentDescription = stringResource(R.string.ui_next),
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(24.dp),
-          )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-        // Close Action Button
-        MiniPlayerGlassButton(
-          glassEnabled = glassEnabled,
-          opacity = glassOpacity,
-          highlight = glassHighlight,
-          onClick = { dismissPlayer() },
-        ) {
-          Icon(
-            imageVector = Icons.RoundedFilled.Close,
-            contentDescription = stringResource(R.string.ui_close),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-          )
-        }
+        // Controllable Seekbar (tap or drag horizontally to seek)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(20.dp)
+            .padding(horizontal = 2.dp)
+            .pointerInput(durSec, nativeActive) {
+              detectTapGestures { offset ->
+                if (size.width > 0 && durSec > 0f) {
+                  seekToFraction(offset.x / size.width.toFloat())
+                }
+              }
+            }
+            .pointerInput(durSec, nativeActive) {
+              detectHorizontalDragGestures(
+                onDragStart = { offset ->
+                  if (size.width > 0 && durSec > 0f) {
+                    scrubFraction = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                  }
+                },
+                onHorizontalDrag = { change, _ ->
+                  change.consume()
+                  if (size.width > 0 && durSec > 0f) {
+                    scrubFraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                  }
+                },
+                onDragEnd = {
+                  scrubFraction?.let { seekToFraction(it) }
+                  scrubFraction = null
+                },
+                onDragCancel = { scrubFraction = null },
+              )
+            }
+            .drawBehind {
+              val isScrubbing = scrubFraction != null
+              val trackH = (if (isScrubbing) 5.dp else 3.5.dp).toPx()
+              val trackY = (size.height - trackH) / 2f
+              val corner = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
+              drawRoundRect(
+                color = trackBgColor,
+                topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
+                size = Size(size.width, trackH),
+                cornerRadius = corner,
+              )
+              val filledW = (size.width * displayFraction).coerceIn(0f, size.width)
+              if (filledW > 0f) {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
+                  size = Size(filledW, trackH),
+                  cornerRadius = corner,
+                )
+              }
+              val thumbR = (if (isScrubbing) 6.dp else 4.dp).toPx()
+              val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+              drawCircle(
+                color = accentColor,
+                radius = thumbR,
+                center = androidx.compose.ui.geometry.Offset(thumbX, size.height / 2f),
+              )
+            },
+        )
       }
     }
   }

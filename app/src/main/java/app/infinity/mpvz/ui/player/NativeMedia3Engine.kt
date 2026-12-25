@@ -953,42 +953,50 @@ class NativeMedia3Engine internal constructor(
     player.addAnalyticsListener(analyticsListener)
   }
 
+  @Volatile private var isReleased: Boolean = false
   private var miniPlayerSurface: Surface? = null
   private var miniPlayerTextureView: android.view.TextureView? = null
 
   fun attachMiniPlayerTextureView(textureView: android.view.TextureView) {
+    if (isReleased) return
     miniPlayerTextureView = textureView
     miniPlayerSurface = null
     attachedView?.player = null
-    player.setVideoTextureView(textureView)
+    runCatching { player.setVideoTextureView(textureView) }
   }
 
   fun detachMiniPlayerTextureView(textureView: android.view.TextureView) {
     if (miniPlayerTextureView !== textureView) return
     miniPlayerTextureView = null
-    player.clearVideoTextureView(textureView)
+    if (isReleased) return
+    runCatching { player.clearVideoTextureView(textureView) }
     attachedView?.let { view ->
-      view.player = player
-      applyVideoViewport(view)
-      applyVideoScale()
+      runCatching {
+        view.player = player
+        applyVideoViewport(view)
+        applyVideoScale()
+      }
     }
   }
 
   fun attachMiniPlayerSurface(surface: Surface) {
-    if (!surface.isValid) return
+    if (isReleased || !surface.isValid) return
     miniPlayerSurface = surface
     attachedView?.player = null
-    player.setVideoSurface(surface)
+    runCatching { player.setVideoSurface(surface) }
   }
 
   fun detachMiniPlayerSurface(surface: Surface) {
     if (miniPlayerSurface !== surface) return
     miniPlayerSurface = null
-    player.clearVideoSurface(surface)
+    if (isReleased) return
+    runCatching { player.clearVideoSurface(surface) }
     attachedView?.let { view ->
-      view.player = player
-      applyVideoViewport(view)
-      applyVideoScale()
+      runCatching {
+        view.player = player
+        applyVideoViewport(view)
+        applyVideoScale()
+      }
     }
   }
 
@@ -998,12 +1006,15 @@ class NativeMedia3Engine internal constructor(
     if (activeMiniSurface == null && activeMiniTex == null) return
     miniPlayerSurface = null
     miniPlayerTextureView = null
-    if (activeMiniSurface != null) player.clearVideoSurface(activeMiniSurface)
-    if (activeMiniTex != null) player.clearVideoTextureView(activeMiniTex)
+    if (isReleased) return
+    if (activeMiniSurface != null) runCatching { player.clearVideoSurface(activeMiniSurface) }
+    if (activeMiniTex != null) runCatching { player.clearVideoTextureView(activeMiniTex) }
     attachedView?.let { view ->
-      view.player = player
-      applyVideoViewport(view)
-      applyVideoScale()
+      runCatching {
+        view.player = player
+        applyVideoViewport(view)
+        applyVideoScale()
+      }
     }
   }
 
@@ -2609,6 +2620,7 @@ class NativeMedia3Engine internal constructor(
   }
 
   fun release() {
+    isReleased = true
     cancelChapterScan()
     clearLoop()
     loopHandler.removeCallbacks(timelineRunnable)

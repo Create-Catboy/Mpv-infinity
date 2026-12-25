@@ -40,7 +40,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
@@ -977,6 +979,8 @@ private fun LandscapeNavigationRail(
   Box(
     modifier = Modifier
       .fillMaxHeight()
+      .displayCutoutPadding()
+      .statusBarsPadding()
       .navigationBarsPadding()
       .padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
     contentAlignment = Alignment.Center,

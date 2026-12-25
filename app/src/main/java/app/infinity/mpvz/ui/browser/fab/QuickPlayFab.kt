@@ -77,11 +77,17 @@ fun Modifier.quickPlayFabSurface(): Modifier {
   val glass by appearance.liquidGlassSurfaces.collectAsState()
   val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
   val shape = RoundedCornerShape(20.dp)
-  return if (glass && !isDark) {
+  return if (glass) {
+    val rimBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = if (isDark) 0.36f else 0.78f),
+        if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.10f),
+      ),
+    )
     this
-      .shadow(4.dp, shape, clip = false)
-      .border(0.75.dp, app.infinity.mpvz.ui.theme.CleanFrostedGlassPolicy.LightOuterStroke, shape)
-      .settingsGlassSurface(cornerRadius = 20.dp)
+      .shadow(if (isDark) 6.dp else 4.dp, shape, clip = false)
+      .settingsGlassSurface(cornerRadius = 20.dp, independent = true)
+      .border(0.85.dp, rimBrush, shape)
   } else {
     settingsGlassSurface(cornerRadius = 20.dp)
   }
@@ -95,7 +101,7 @@ fun quickPlayFabContainerColor(): (Float) -> Color {
   val glass by appearance.liquidGlassSurfaces.collectAsState()
   val original = ToggleFloatingActionButtonDefaults.containerColor()
   val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-  val lightGlassFill = Color.White.copy(alpha = 0.90f)
+  val lightGlassFill = Color.White.copy(alpha = 0.68f)
   return if (glass) {
     if (isDark) { _: Float -> Color.Transparent } else { _: Float -> lightGlassFill }
   } else {

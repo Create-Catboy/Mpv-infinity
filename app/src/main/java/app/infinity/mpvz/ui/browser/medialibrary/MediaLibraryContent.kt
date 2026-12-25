@@ -588,6 +588,9 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
         ) {
           if (!quickPlayFabDirect) {
             FloatingActionButtonMenuItem(
+              modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+              containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+              contentColor = MaterialTheme.colorScheme.onSurface,
               onClick = {
                 isFabExpanded.value = false
                 filePicker.launch(arrayOf(if (mediaType == MediaLibraryType.Audio) "audio/*" else "video/*"))
@@ -602,6 +605,9 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
             )
 
             FloatingActionButtonMenuItem(
+              modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+              containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+              contentColor = MaterialTheme.colorScheme.onSurface,
               onClick = {
                 isFabExpanded.value = false
                 coroutineScope.launch {

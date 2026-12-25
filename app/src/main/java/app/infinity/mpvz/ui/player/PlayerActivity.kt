@@ -7395,6 +7395,22 @@ class PlayerActivity :
 
   private fun finishAtEofIfRequested() {
     isAdvancingAtEof = false
+    val inMiniOrBackground =
+      isInBackgroundPlayback ||
+        miniPlayerHandoffRequested ||
+        !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    if (inMiniOrBackground) {
+      runCatching {
+        nativeEngineOrNull()?.restoreAttachedPlayerView()
+        nativeEngineOrNull()?.stop()
+      }
+      MediaPlaybackService.setNativeRendererOwnership(false)
+      runCatching { stopService(Intent(this, MediaPlaybackService::class.java)) }
+      miniPlayerHandoffRequested = false
+      isInBackgroundPlayback = false
+      if (!isFinishing && !isDestroyed) finish()
+      return
+    }
     if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
       finishAndRemoveTask()
     }
