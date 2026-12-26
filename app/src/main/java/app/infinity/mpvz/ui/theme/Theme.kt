@@ -571,7 +571,7 @@ private fun resolveAppColorScheme(
 
 /** Keeps wallpaper-derived accents while replacing near-white full-screen surfaces. */
 private fun androidx.compose.material3.ColorScheme.withComfortableLightSurfaces(): androidx.compose.material3.ColorScheme {
-  val base = Color(0xFFF7F5F8)
+  val base = Color(0xFFF8F9FC)
 
   fun tint(amount: Float) =
     androidx.compose.ui.graphics

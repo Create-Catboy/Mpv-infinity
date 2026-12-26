@@ -129,6 +129,7 @@ fun AnimatedFavoriteIcon(
   val reduceMotion = LocalMotionPolicy.current.reduceMotion
   var previousFavorite by remember { mutableStateOf(isFavorite) }
   val heartScale = remember { Animatable(1f) }
+  val heartRotation = remember { Animatable(0f) }
   val burstProgress = remember { Animatable(0f) }
 
   LaunchedEffect(isFavorite, reduceMotion) {
@@ -136,23 +137,29 @@ fun AnimatedFavoriteIcon(
       previousFavorite = isFavorite
       if (!reduceMotion) {
         if (isFavorite) {
-          heartScale.snapTo(0.62f)
           burstProgress.snapTo(0.01f)
+          heartScale.animateTo(0.72f, tween(durationMillis = 55))
           launch {
             heartScale.animateTo(
-              targetValue = 1.28f,
-              animationSpec = spring(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium),
+              targetValue = 1.38f,
+              animationSpec = spring(dampingRatio = 0.38f, stiffness = Spring.StiffnessMedium),
             )
             heartScale.animateTo(
               targetValue = 1f,
-              animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+              animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
             )
           }
           launch {
-            burstProgress.animateTo(1f, tween(durationMillis = 420))
+            heartRotation.animateTo(-11f, tween(durationMillis = 70))
+            heartRotation.animateTo(7f, tween(durationMillis = 90))
+            heartRotation.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium))
+          }
+          launch {
+            burstProgress.animateTo(1f, tween(durationMillis = 520))
             burstProgress.snapTo(0f)
           }
         } else {
+          heartRotation.snapTo(0f)
           heartScale.snapTo(0.82f)
           heartScale.animateTo(
             targetValue = 1f,
@@ -165,7 +172,7 @@ fun AnimatedFavoriteIcon(
 
   val animatedTint by animateColorAsState(
     targetValue = if (isFavorite) activeTint else inactiveTint,
-    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 220),
+    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 200),
     label = "favorite_heart_tint",
   )
 
@@ -175,14 +182,38 @@ fun AnimatedFavoriteIcon(
   ) {
     val burst = burstProgress.value
     if (burst > 0f && burst < 1f) {
-      Canvas(modifier = Modifier.size(size * 1.45f)) {
-        val ringRadius = (this.size.minDimension * 0.24f) + (this.size.minDimension * 0.30f * burst)
-        val ringAlpha = (1f - burst).coerceIn(0f, 1f) * 0.65f
-        drawCircle(
-          color = activeTint.copy(alpha = ringAlpha),
-          radius = ringRadius,
-          style = Stroke(width = (2.2.dp.toPx() * (1f - burst * 0.65f)).coerceAtLeast(0.6f)),
-        )
+      Canvas(modifier = Modifier.size(size * 1.85f)) {
+        val center = androidx.compose.ui.geometry.Offset(this.size.width / 2f, this.size.height / 2f)
+        val maxR = this.size.minDimension * 0.48f
+        val ringProgress = (burst * 1.25f).coerceIn(0f, 1f)
+        val ringRadius = (this.size.minDimension * 0.18f) + (this.size.minDimension * 0.28f * ringProgress)
+        val ringAlpha = (1f - ringProgress).coerceIn(0f, 1f) * 0.72f
+        if (ringAlpha > 0.01f) {
+          drawCircle(
+            color = activeTint.copy(alpha = ringAlpha),
+            radius = ringRadius,
+            center = center,
+            style = Stroke(width = (2.4.dp.toPx() * (1f - ringProgress * 0.75f)).coerceAtLeast(0.5f)),
+          )
+        }
+        val sparkleCount = 8
+        val eased = 1f - (1f - burst) * (1f - burst)
+        val dotAlpha = (1f - ((burst - 0.35f) / 0.65f).coerceIn(0f, 1f)) * 0.92f
+        if (dotAlpha > 0.01f) {
+          for (i in 0 until sparkleCount) {
+            val angleRad = Math.toRadians(i * (360.0 / sparkleCount) - 90.0 + (if (i % 2 == 0) 0.0 else 12.0))
+            val dist = maxR * (0.36f + (if (i % 2 == 0) 0.64f else 0.48f) * eased)
+            val dotRadius = (if (i % 2 == 0) 2.4.dp else 1.7.dp).toPx() * (1f - burst * 0.55f).coerceAtLeast(0.35f)
+            val dx = center.x + (kotlin.math.cos(angleRad) * dist).toFloat()
+            val dy = center.y + (kotlin.math.sin(angleRad) * dist).toFloat()
+            val dotColor = if (i % 2 == 0) activeTint else androidx.compose.ui.graphics.lerp(activeTint, Color.White, 0.55f)
+            drawCircle(
+              color = dotColor.copy(alpha = dotAlpha),
+              radius = dotRadius,
+              center = androidx.compose.ui.geometry.Offset(dx, dy),
+            )
+          }
+        }
       }
     }
     MaterialIcon(
@@ -194,6 +225,7 @@ fun AnimatedFavoriteIcon(
         .graphicsLayer {
           scaleX = heartScale.value
           scaleY = heartScale.value
+          rotationZ = heartRotation.value
         },
     )
   }

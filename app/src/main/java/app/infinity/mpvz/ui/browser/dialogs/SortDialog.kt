@@ -11,6 +11,7 @@ import app.infinity.mpvz.ui.components.GlassOptionSheet
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
@@ -383,6 +384,17 @@ private fun SortTypeSelector(
                   } else {
                     MaterialTheme.colorScheme.surfaceContainerHighest
                   },
+              )
+              .then(
+                if (selected) {
+                  Modifier.border(
+                    width = 1.5.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                    shape = AppShapeScale.large,
+                  )
+                } else {
+                  Modifier
+                },
               ),
           contentAlignment = Alignment.Center,
         ) {
@@ -392,7 +404,7 @@ private fun SortTypeSelector(
             modifier = Modifier.size(30.dp),
             tint =
               if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                if (glassEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
               },

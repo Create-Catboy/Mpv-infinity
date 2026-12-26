@@ -1085,87 +1085,40 @@ private fun isAchromaticAccent(color: Color): Boolean =
   (maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)) < 0.08f
 
 private fun Modifier.crystalLensThumb(
-  lensMorph: Float,
   enabled: Boolean,
+  lensMorph: Float = 0f,
   dark: Boolean = false,
   monochrome: Boolean = false,
 ): Modifier = drawWithCache {
-  val shadowTopLeft = Offset(0f, 1.5.dp.toPx())
-  val borderStroke = Stroke((0.9f + 0.45f * lensMorph).dp.toPx())
+  val shadowTopLeft = Offset(0f, 1.4.dp.toPx())
+  val borderStroke = Stroke((1.05f + 0.35f * lensMorph).dp.toPx())
   val radius = size.height / 2f
   val corner = CornerRadius(radius, radius)
-  val shadowColor = Color.Black.copy(alpha = if (enabled) (if (dark) 0.34f - 0.10f * lensMorph else 0.22f - 0.08f * lensMorph) else 0.10f)
-  val fillAlpha = (if (enabled) (if (dark) 0.92f else 0.98f) else 0.55f) * (1f - (if (dark) 0.80f else 0.66f) * lensMorph)
-  val fillColor = if (monochrome) {
-    if (dark) {
-      lerp(Color(0xFF18181B), Color(0xFF27272A), lensMorph).copy(alpha = if (enabled) 0.94f else 0.52f)
-    } else {
-      lerp(Color(0xFFFAFAFA), Color(0xFFE4E4E7), lensMorph).copy(alpha = if (enabled) 0.98f else 0.58f)
-    }
-  } else if (dark) {
-    lerp(Color(0xFFE4E9F2), Color(0xFF141821), lensMorph).copy(alpha = if (lensMorph > 0.01f) maxOf(fillAlpha, 0.32f * lensMorph) else fillAlpha)
-  } else {
-    Color.White.copy(alpha = fillAlpha)
-  }
-  val lensSheen = if (lensMorph > 0.01f) {
-    if (dark) {
-      Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = 0.18f * lensMorph),
-          Color.Black.copy(alpha = 0.24f * lensMorph),
-          Color.White.copy(alpha = 0.08f * lensMorph),
-        ),
-      )
-    } else {
-      Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = 0.55f * lensMorph),
-          Color.Transparent,
-          Color.White.copy(alpha = 0.25f * lensMorph),
-        ),
-      )
-    }
-  } else {
-    null
-  }
-  val borderBrush = if (monochrome) {
-    if (dark) {
-      Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = 0.78f),
-          Color.White.copy(alpha = 0.32f + 0.18f * lensMorph),
-        ),
-      )
-    } else {
-      Brush.verticalGradient(
-        listOf(
-          Color(0xFF18181B).copy(alpha = 0.38f),
-          Color(0xFF18181B).copy(alpha = 0.22f + 0.14f * lensMorph),
-        ),
-      )
-    }
-  } else if (dark) {
-    Brush.verticalGradient(
-      listOf(
-        Color.White.copy(alpha = 0.44f),
-        Color.White.copy(alpha = 0.14f + 0.14f * lensMorph),
-      ),
-    )
-  } else {
-    Brush.verticalGradient(
-      listOf(
-        Color.White.copy(alpha = 0.92f),
-        Color.White.copy(alpha = 0.35f + 0.35f * lensMorph),
-      ),
-    )
-  }
+  val shadowColor = Color.Black.copy(alpha = if (enabled) (0.20f - 0.06f * lensMorph) else 0.08f)
+  // Always keep the knob as clear translucent liquid glass in both dark and light modes.
+  val glassBaseAlpha = if (enabled) (0.22f - 0.11f * lensMorph) else 0.10f
+  val fillColor = Color.White.copy(alpha = glassBaseAlpha)
+  val lensSheen = Brush.verticalGradient(
+    listOf(
+      Color.White.copy(alpha = if (enabled) (0.48f - 0.08f * lensMorph) else 0.20f),
+      Color.Transparent,
+      Color.White.copy(alpha = if (enabled) (0.16f + 0.10f * lensMorph) else 0.06f),
+    ),
+  )
+  val borderBrush = Brush.verticalGradient(
+    listOf(
+      Color.White.copy(alpha = if (enabled) 0.88f else 0.42f),
+      if (dark) {
+        Color.White.copy(alpha = if (enabled) (0.34f + 0.18f * lensMorph) else 0.18f)
+      } else {
+        Color(0xFF0F172A).copy(alpha = if (enabled) (0.24f + 0.08f * lensMorph) else 0.12f)
+      },
+    ),
+  )
   onDrawBehind {
     drawRoundRect(color = shadowColor, topLeft = shadowTopLeft, size = size, cornerRadius = corner)
-    // Glossy at rest; smoothly morphs into a smoked dark crystal lens in dark mode or clear crystal lens in light mode when pressed.
     drawRoundRect(color = fillColor, cornerRadius = corner)
-    if (lensSheen != null) {
-      drawRoundRect(brush = lensSheen, cornerRadius = corner)
-    }
+    drawRoundRect(brush = lensSheen, cornerRadius = corner)
     drawRoundRect(brush = borderBrush, cornerRadius = corner, style = borderStroke)
   }
 }

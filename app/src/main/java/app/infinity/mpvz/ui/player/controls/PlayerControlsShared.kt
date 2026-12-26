@@ -1190,6 +1190,9 @@ fun RenderPlayerButton(
                   viewModel.setAmbientLifecycleActive(true)
                 } else {
                   viewModel.toggleAmbientMode()
+                  if (viewModel.isAmbientEnabled.value) {
+                    viewModel.setAmbientLifecycleActive(true)
+                  }
                 }
               },
               onLongClick = {

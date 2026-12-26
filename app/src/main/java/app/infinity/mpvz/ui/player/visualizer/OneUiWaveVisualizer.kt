@@ -137,10 +137,12 @@ internal fun WaveVisualizerOverlay(
       scope.launch(Dispatchers.Default) {
         while (isActive && analyzer != null) {
           val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
-          if (!realAnalyzerActive.get() || !captureFresh) {
+          if (!captureFresh) {
             realAnalyzerActive.set(analyzer.start(0).isSuccess)
+          } else {
+            realAnalyzerActive.set(true)
           }
-          delay(if (realAnalyzerActive.get()) 1_500L else 400L)
+          delay(if (realAnalyzerActive.get()) 1_800L else 500L)
         }
       }
     onDispose {
@@ -168,41 +170,64 @@ internal fun WaveVisualizerOverlay(
     }
     var previous = 0L
     var beatWasActive = false
-    fun responsiveLevel(value: Float): Float = sqrt(value.coerceIn(0f, 1f))
+    var lastLiveSignalNanos = 0L
+    fun responsiveLevel(value: Float): Float {
+      val v = value.coerceIn(0f, 1f)
+      return if (v <= 0f) 0f else kotlin.math.pow(v.toDouble(), 0.62).toFloat()
+    }
 
     while (true) {
       withFrameNanos { now ->
-        val dt = if (previous == 0L) 0f else (now - previous) / 1_000_000_000f
+        val dt = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, 0.05f)
         previous = now
-        val lowTarget =
+        val rawPeak = maxOf(features.energy, features.subBass, features.bass, features.mid, features.treble)
+        val hasFreshCapture = features.active && features.hasRecentCapture(1_500_000_000L)
+        if (hasFreshCapture && rawPeak > 0.015f) {
+          lastLiveSignalNanos = now
+        }
+        val liveSignalFlowing = lastLiveSignalNanos != 0L && (now - lastLiveSignalNanos) < 550_000_000L
+        val t = now / 1_000_000_000f
+        val lowTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.subBass * 0.45f +
-              features.bass * 0.35f +
-              features.beat * 0.12f +
-              features.energy * 0.08f,
+            features.subBass * 0.48f +
+              features.bass * 0.36f +
+              features.beat * 0.14f +
+              features.energy * 0.14f,
           )
-        val midTarget =
+        } else {
+          (0.32f + 0.18f * sin(t * 2.1f) + 0.10f * sin(t * 3.7f)).coerceIn(0.16f, 0.72f)
+        }
+        val midTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.lowMid * 0.25f +
-              features.mid * 0.45f +
-              features.energy * 0.20f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.10f,
+            features.lowMid * 0.28f +
+              features.mid * 0.48f +
+              features.energy * 0.24f +
+              features.spectralFlux.coerceIn(0f, 1f) * 0.14f,
           )
-        val highTarget =
+        } else {
+          (0.28f + 0.16f * sin(t * 2.9f + 1.1f) + 0.10f * sin(t * 4.9f)).coerceIn(0.14f, 0.68f)
+        }
+        val highTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.highMid * 0.25f +
-              features.treble * 0.45f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.22f +
-              features.beat * 0.08f,
+            features.highMid * 0.28f +
+              features.treble * 0.48f +
+              features.spectralFlux.coerceIn(0f, 1f) * 0.24f +
+              features.beat * 0.10f,
           )
-        val loudnessTarget =
+        } else {
+          (0.24f + 0.15f * sin(t * 3.8f + 2.3f) + 0.10f * sin(t * 6.1f)).coerceIn(0.12f, 0.64f)
+        }
+        val loudnessTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.energy * 0.50f +
-              features.subBass * 0.10f +
-              features.bass * 0.15f +
-              features.mid * 0.15f +
-              features.treble * 0.10f,
+            features.energy * 0.52f +
+              features.subBass * 0.12f +
+              features.bass * 0.16f +
+              features.mid * 0.16f +
+              features.treble * 0.12f,
           )
+        } else {
+          (0.30f + 0.14f * sin(t * 2.4f)).coerceIn(0.18f, 0.60f)
+        }
 
         lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 18f else 5.5f))
         midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 20f else 6.5f))
@@ -371,9 +396,9 @@ internal fun WaveVisualizerOverlay(
       )
     val beatImpact = beatPulse * outputVolume
 
-    val rearColor = if (glassEnabled) shiftHueColor(tones.bass, -36f, 1.18f, 0.92f).copy(alpha = 0.86f) else tones.bass.copy(alpha = 0.82f)
-    val midColor = if (glassEnabled) shiftHueColor(tones.mid, 42f, 1.24f, 0.98f).copy(alpha = 0.90f) else tones.mid.copy(alpha = 0.88f)
-    val frontColor = if (glassEnabled) shiftHueColor(tones.treble, 115f, 1.22f, 1.0f).copy(alpha = 0.96f) else tones.treble.copy(alpha = 0.94f)
+    val rearColor = if (glassEnabled) shiftHueColor(tones.bass, -12f, 1.10f, 0.88f).copy(alpha = 0.84f) else tones.bass.copy(alpha = 0.82f)
+    val midColor = if (glassEnabled) shiftHueColor(tones.mid, 0f, 1.12f, 0.96f).copy(alpha = 0.88f) else tones.mid.copy(alpha = 0.88f)
+    val frontColor = if (glassEnabled) shiftHueColor(tones.treble, 12f, 1.14f, 1.0f).copy(alpha = 0.94f) else tones.treble.copy(alpha = 0.94f)
     val scale = if (compact) 0.72f else 1f
     val waveLenScale = if (compact) 0.62f else 1f
 

@@ -3298,6 +3298,7 @@ class PlayerActivity :
         videoCrop,
         videoAspect,
         customAspectRatio,
+        orientation,
       ) {
         // Do not resize the video until a real ambient frame exists. Otherwise MPV briefly
         // renders fullscreen and is then compressed into the ambient aspect window.
@@ -3328,6 +3329,8 @@ class PlayerActivity :
         ) {
           viewModel.setAmbientLifecycleActive(true)
           binding.player.alpha = 1f
+        } else if (nativeActive && nativeFrameAvailable) {
+          viewModel.setAmbientLifecycleActive(true)
         }
       }
 

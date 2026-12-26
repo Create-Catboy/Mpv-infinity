@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -214,8 +215,9 @@ fun BrowserGlassSceneHost(
   val hostFrostedFast = hostTuning.frostedFast
   val hostSharedBlur = rememberSharedFrostedBlurEffect(enabled && allowed && hostFrostedFast, hostTuning.frost)
   val amoledBackdrop = MaterialTheme.colorScheme.background == Color.Black
-  val producerTop = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-  val producerBottom = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.secondary.copy(alpha = 0.06f)
+  val lightBackdrop = MaterialTheme.colorScheme.background.luminance() >= 0.5f
+  val producerTop = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.primary.copy(alpha = if (lightBackdrop) 0.05f else 0.12f)
+  val producerBottom = if (amoledBackdrop || lightBackdrop) Color.Transparent else MaterialTheme.colorScheme.secondary.copy(alpha = 0.06f)
   val producerBrush = remember(producerTop, producerBottom) {
     Brush.verticalGradient(listOf(producerTop, producerBottom))
   }
