@@ -173,7 +173,7 @@ internal fun WaveVisualizerOverlay(
     var lastLiveSignalNanos = 0L
     fun responsiveLevel(value: Float): Float {
       val v = value.coerceIn(0f, 1f)
-      return if (v <= 0f) 0f else kotlin.math.pow(v.toDouble(), 0.62).toFloat()
+      return if (v <= 0f) 0f else Math.pow(v.toDouble(), 0.62).toFloat()
     }
 
     while (true) {
