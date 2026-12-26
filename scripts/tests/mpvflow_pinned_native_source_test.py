@@ -129,8 +129,8 @@ for workflow in WORKFLOWS:
     assert "runtime-legacy" not in workflow
     assert "c1529642089bfebfc928a1c1664638a7a5d219ba" not in workflow
 assert "name: Build Mpv-infinity debug APK" in WORKFLOWS[0]
-assert "run-name: Mpv-infinity ${{ inputs.flavor }} ${{ inputs.target_abi }} Debug" in WORKFLOWS[0]
-assert "mpv-infinity-${{ inputs.flavor }}-${{ inputs.target_abi }}-debug" in WORKFLOWS[0]
+assert "run-name: Mpv-infinity ${{ inputs.flavor || 'standard' }} ${{ inputs.target_abi || 'arm64-v8a' }} Debug" in WORKFLOWS[0]
+assert "mpv-infinity-${{ inputs.flavor || 'standard' }}-${{ inputs.target_abi || 'arm64-v8a' }}-debug" in WORKFLOWS[0]
 assert "scripts/patch_motion_downsample.py" in WORKFLOWS[1]
 assert "MPVFLOW_ANALYSIS_DOWNSAMPLE_AA: '1'" in WORKFLOWS[1]
 assert "--require-analysis-downsample-aa" in WORKFLOWS[1]

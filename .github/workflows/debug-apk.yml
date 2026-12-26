@@ -1,7 +1,10 @@
 name: Build Mpv-infinity debug APK
-run-name: Mpv-infinity ${{ inputs.flavor }} ${{ inputs.target_abi }} Debug
+run-name: Mpv-infinity ${{ inputs.flavor || 'standard' }} ${{ inputs.target_abi || 'arm64-v8a' }} Debug
 
 on:
+  push:
+    branches:
+      - wip/hdr-glass-staging
   workflow_dispatch:
     inputs:
       flavor:
@@ -23,6 +26,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: debug-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   kotlin-tests:
@@ -109,10 +116,10 @@ jobs:
           python3 scripts/tests/playlist_actions_regression_contract_test.py
           python3 scripts/tests/theme_editor_layout_test.py
       - name: Fail-fast compile of all main and unit-test Kotlin
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: ./gradlew :app:compileStandardDebugKotlin :app:compileStandardDebugUnitTestKotlin -PtargetAbi=arm64-v8a -PmpvFlowMpvBuild=true --build-cache --stacktrace --no-daemon
       - name: Restore Robolectric Android artifacts
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         uses: actions/cache@v5
         with:
           path: |
@@ -122,7 +129,7 @@ jobs:
           restore-keys: |
             robolectric-${{ runner.os }}-
       - name: Run Standard arm64 debug unit tests
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         shell: bash
         run: |
           set -uo pipefail
@@ -157,7 +164,7 @@ jobs:
         run: gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" || true
 
   build-debug:
-    name: Build ${{ inputs.flavor }} debug APK
+    name: Build ${{ inputs.flavor || 'standard' }} debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
@@ -200,7 +207,7 @@ jobs:
           cache: gradle
       - name: Identify runner platform for native APT cache
         id: native-apt-platform
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -215,7 +222,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - name: Restore native APT download archive cache
         id: native-apt-cache
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/mpv-native-apt-archives/*.deb
@@ -230,44 +237,44 @@ jobs:
       - name: Install native subtitle build dependencies
         run: scripts/ci/apt-install-with-fallback.sh autoconf automake libtool gettext autopoint gperf pkg-config
       - name: Verify vendored libplacebo API headers
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: python3 scripts/tests/mpvflow_placebo_api_headers_test.py
       - name: Restore verified Flow-only MPVFlow arm64 runtime
         id: mpvflow-runtime-cache
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         uses: actions/cache/restore@v5
         with:
           path: native-builder/app/build/outputs/apk
           key: mpvflow-arm64-runtime-v9-builder-1efc82739f6f7034-mpv-pinned-645f8ecdd3c94379048e9ee3e7014e174de0bd02-libplacebo-pinned-63659d96d1bff7d7a5a1368e9538056a193fc6fb-ffmpeg-pinned-f2c5162b7c4b3e8835de270ff78cecc524decad1-vulkan-headers-khronos-a4f8ada9f4f97c45b8c89c57997be9cebaae65d2-cores2-${{ hashFiles('scripts/build-mpvflow-mpv-runtime.sh', 'scripts/mpvrx_motion_source.py', 'scripts/patch_audiotrack_device.py', 'scripts/patch_paired_color_mask.py', 'scripts/patch_subtitle_soft_reinit.py', 'scripts/patch_audio_speed_history.py', 'scripts/mpv-patches/**', 'scripts/prepare-mpvflow.py', 'scripts/prepare-mpvflow-vulkan-headers.py', 'scripts/patch-ffmpeg-symver.py', 'scripts/patches/mpvlibandroid-pinned/**', 'app/src/main/cpp/**', 'THIRD_PARTY_LICENSES/**', 'app/src/main/assets/mpv/licenses/**') }}
       - name: Checkout pinned Android MPV build tools
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
         uses: actions/checkout@v6
         with:
           repository: NihilDigit/mpv-android-anvil
           ref: 1efc82739f6f7034cd63e7ee8b3ec5431df27467
           path: native-builder
       - name: Checkout pinned MPV source
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
         uses: actions/checkout@v6
         with:
           repository: FongMi/mpv
           ref: 645f8ecdd3c94379048e9ee3e7014e174de0bd02
           path: mpv-source
       - name: Install native interpolation build dependencies
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: |
           set -euo pipefail
           # Bounded download with mirror fallback; the default runner mirror took 28 minutes once.
           scripts/ci/apt-install-with-fallback.sh \
             ninja-build cmake pipx nasm yasm binutils zlib1g-dev libssl-dev zip unzip wget curl ffmpeg glslang-tools libvulkan-dev mesa-vulkan-drivers
       - name: Save native APT download archive cache
-        if: ${{ success() && inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && steps.native-apt-cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && steps.native-apt-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/mpv-native-apt-archives/*.deb
           key: mpv-native-apt-${{ runner.os }}-${{ steps.native-apt-platform.outputs.arch }}-${{ steps.native-apt-platform.outputs.os_id }}-${{ steps.native-apt-platform.outputs.version_id }}-${{ steps.native-apt-platform.outputs.image_version }}-${{ hashFiles('.github/workflows/debug-apk.yml') }}
       - name: Install pinned Meson
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: |
           set -euo pipefail
           pipx install meson==1.6.1
@@ -280,7 +287,7 @@ jobs:
           python3 scripts/verify-mpv-aar-lgpl.py app/libs/mpvlib.aar --abis arm64-v8a,armeabi-v7a,x86,x86_64 --only-selected-abis --require-vulkan
           python3 scripts/verify-mpv-aar-lgpl.py app/libs/mpvlib-no-vulkun.aar --abis arm64-v8a,armeabi-v7a,x86,x86_64 --only-selected-abis --forbid-vulkan
       - name: Use cached Flow-only MPVFlow arm64 runtime
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && (steps.mpvflow-runtime-cache.outputs.cache-hit == 'true') }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && (steps.mpvflow-runtime-cache.outputs.cache-hit == 'true') }}
         run: |
           set -euo pipefail
           runtime_dir="$GITHUB_WORKSPACE/native-builder/app/build/outputs/apk"
@@ -290,27 +297,27 @@ jobs:
           echo "MPVFLOW_RUNTIME_APK=$apk" >> "$GITHUB_ENV"
           echo "Using verified cached MPVFlow runtime APK: $apk"
       - name: Build Flow-only MPVFlow arm64 runtime
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
         run: ./scripts/build-mpvflow-mpv-runtime.sh
         env:
           MPVFLOW_MPV_BUILD_CORES: '2'
       - name: Verify Mpv-infinity Pinned motion source after preparation
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
         run: python3 scripts/tests/mpvrx_motion_source_test.py --mpv-dir native-builder/buildscripts/deps/mpv --require-paired-color-mask
       - name: Overlay Flow-only runtime into Standard MPV AAR
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: python3 scripts/package-mpv-runtime-aar.py --runtime-apk "$MPVFLOW_RUNTIME_APK" --mpv-aar app/libs/mpvlib.aar --abis arm64-v8a
       - name: Verify Flow-only LGPL MPV runtime
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: python3 scripts/verify-mpv-aar-lgpl.py app/libs/mpvlib.aar --abis arm64-v8a,armeabi-v7a,x86,x86_64 --require-vulkan --require-fork-subprocess --require-archive
       - name: Save verified Flow-only MPVFlow arm64 runtime
-        if: ${{ success() && inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
+        if: ${{ success() && ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') && steps.mpvflow-runtime-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v5
         with:
           path: native-builder/app/build/outputs/apk
           key: ${{ steps.mpvflow-runtime-cache.outputs.cache-primary-key }}
       - name: Run focused interpolation regression tests
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: |
           python3 scripts/tests/package_mpv_runtime_aar_test.py
           python3 scripts/tests/mpvflow_flow_only_test.py
@@ -327,10 +334,10 @@ jobs:
         run: |
           chmod +x ./gradlew
           ABI_ARGS=""
-          if [[ "${{ inputs.target_abi }}" != "all" ]]; then ABI_ARGS="-PtargetAbi=${{ inputs.target_abi }}"; fi
-          case "${{ inputs.flavor }}" in
+          if [[ "${{ inputs.target_abi || 'arm64-v8a' }}" != "all" ]]; then ABI_ARGS="-PtargetAbi=${{ inputs.target_abi || 'arm64-v8a' }}"; fi
+          case "${{ inputs.flavor || 'standard' }}" in
             standard)
-              if [[ "${{ inputs.target_abi }}" == "arm64-v8a" ]]; then
+              if [[ "${{ inputs.target_abi || 'arm64-v8a' }}" == "arm64-v8a" ]]; then
                 ./gradlew assembleStandardDebug $ABI_ARGS -PmpvFlowMpvBuild=true --build-cache --stacktrace --no-daemon --max-workers=2
               else
                 ./gradlew assembleStandardDebug $ABI_ARGS --build-cache --stacktrace --no-daemon --max-workers=2
@@ -339,7 +346,7 @@ jobs:
             no_vulkan) ./gradlew assembleNoVulkanDebug $ABI_ARGS --build-cache --stacktrace --no-daemon --max-workers=2 ;;
           esac
       - name: Verify Flow-only arm64 APK contents
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: |
           set -euo pipefail
           mapfile -t apks < <(find app/build/outputs/apk -type f -name '*.apk')
@@ -359,13 +366,13 @@ jobs:
             fi
             echo "Verified Flow runtime libraries and confirmed librife_vfi.so is absent: $apk"
       - name: Verify Native DTS FFmpeg audio fallback is packaged
-        if: ${{ (inputs.flavor == 'standard' || inputs.flavor == 'no_vulkan') && (inputs.target_abi == 'arm64-v8a' || inputs.target_abi == 'all') }}
+        if: ${{ (((inputs.flavor == 'standard' || inputs.flavor == 'no_vulkan') && (inputs.target_abi == 'arm64-v8a' || inputs.target_abi == 'all')) || github.event_name == 'push') }}
         run: |
           set -euo pipefail
-          case "${{ inputs.flavor }}" in
+          case "${{ inputs.flavor || 'standard' }}" in
             standard) gradle_flavor=standard ;;
             no_vulkan) gradle_flavor=noVulkan ;;
-            *) echo "Unsupported flavor: ${{ inputs.flavor }}" >&2; exit 1 ;;
+            *) echo "Unsupported flavor: ${{ inputs.flavor || 'standard' }}" >&2; exit 1 ;;
           esac
           apk_dir="app/build/outputs/apk/$gradle_flavor/debug"
           [[ -d "$apk_dir" ]] || { echo "No APK output directory: $apk_dir" >&2; exit 1; }
@@ -389,7 +396,7 @@ jobs:
           # Native (Media3) plays DTS / DTS Express / DTS-HD through libffmpegJNI.so, which must
           # link the packaged LGPL FFmpeg and find its DCA decoder. Same gate as the MPVFlow build.
       - name: Verify native library symbol hygiene
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: |
           set -euo pipefail
           apk="$(find app/build/outputs/apk/standard/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
@@ -418,7 +425,7 @@ jobs:
             echo "Verified $library: JNI/API exports retained; Flow internals and debug symbols hidden"
           done
       - name: Verify APK package, ABI, integrity and signing identity
-        if: ${{ inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a' }}
+        if: ${{ ((inputs.flavor == 'standard' && inputs.target_abi == 'arm64-v8a') || github.event_name == 'push') }}
         run: |
           set -euo pipefail
           apk="$(find app/build/outputs/apk/standard/debug -type f -name '*arm64-v8a*.apk' -print -quit)"
@@ -447,7 +454,7 @@ jobs:
       - name: Upload debug APKs
         uses: actions/upload-artifact@v7
         with:
-          name: mpv-infinity-${{ inputs.flavor }}-${{ inputs.target_abi }}-debug
+          name: mpv-infinity-${{ inputs.flavor || 'standard' }}-${{ inputs.target_abi || 'arm64-v8a' }}-debug
           path: |
             app/build/outputs/apk/**/*.apk
             app/build/outputs/apk/**/*.verification.json
