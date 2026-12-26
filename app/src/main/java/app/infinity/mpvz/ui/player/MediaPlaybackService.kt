@@ -762,6 +762,7 @@ class MediaPlaybackService :
   private val playlistRepository: PlaylistRepository by inject()
   private val playbackStateRepository: PlaybackStateRepository by inject()
   private val torrentStreamingEngine: TorrentStreamingEngine by inject()
+  private val thumbnailRepository: app.infinity.mpvz.domain.thumbnail.ThumbnailRepository by inject()
 
   private var mediaIdentifier = ""
   private var mediaTitle = ""
@@ -2460,7 +2461,7 @@ class MediaPlaybackService :
 
   private var lastNativeThumbnailUri: String? = null
 
-  private fun extractVideoNotificationThumbnail(uri: String): Bitmap? {
+  private suspend fun extractVideoNotificationThumbnail(uri: String): Bitmap? {
     if (uri.isBlank() || uri.startsWith("http://") || uri.startsWith("https://")) return null
     return runCatching {
       val filePath = when {
@@ -2468,6 +2469,32 @@ class MediaPlaybackService :
         !uri.startsWith("content://") -> uri
         else -> null
       }
+      runCatching {
+        val parsedUri = android.net.Uri.parse(uri)
+        val syntheticVideo = app.infinity.mpvz.domain.media.model.Video(
+          id = uri.hashCode().toLong(),
+          title = mediaTitle,
+          displayName = mediaTitle,
+          path = filePath ?: uri,
+          uri = parsedUri,
+          duration = (mediaDurationSeconds * 1000.0).toLong().coerceAtLeast(0L),
+          durationFormatted = "",
+          size = 0L,
+          sizeFormatted = "",
+          dateModified = 0L,
+          dateAdded = 0L,
+          mimeType = "video/*",
+          bucketId = "",
+          bucketDisplayName = "",
+          width = 0,
+          height = 0,
+          fps = 0f,
+          resolution = "",
+        )
+        thumbnailRepository.getThumbnail(syntheticVideo, 512, 512)
+          ?.takeIf { !it.isRecycled }
+          ?.copy(Bitmap.Config.ARGB_8888, false)
+      }.getOrNull()?.let { return@runCatching it }
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
         if (uri.startsWith("content://")) {
           runCatching {
@@ -2518,7 +2545,13 @@ class MediaPlaybackService :
     if (uri.isBlank() || uri == lastNativeThumbnailUri) return
     lastNativeThumbnailUri = uri
     serviceScope.launch(Dispatchers.IO) {
-      val bitmap = extractVideoNotificationThumbnail(uri) ?: return@launch
+      val bitmap = extractVideoNotificationThumbnail(uri)
+      if (bitmap == null) {
+        withContext(Dispatchers.Main) {
+          if (lastNativeThumbnailUri == uri) lastNativeThumbnailUri = null
+        }
+        return@launch
+      }
       withContext(Dispatchers.Main) {
         if (lastNativeThumbnailUri != uri || !isNativeRendererOwner()) {
           bitmap.recycle()

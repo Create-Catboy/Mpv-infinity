@@ -45,7 +45,7 @@ class ReferenceUiRollbackContractTest {
       // Build 1910: player sheets opt into the centralized inner thickness bands.
       // Build 1910 integration: edge-attached landscape sheets draw one rim on the asymmetric shape.
       // mpvRx mini-player port: extracted PlayerSheetDragHandle (slim centered bar) for the remodeled mini player.
-      "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerSheet.kt" to "cc4f6b484b484ee83ffaf9d036ccadce5107e0fea0c8602e87bd542310e62c52",
+      "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerSheet.kt" to "09b0b449ade097871db84b36c2e46e6520840800aba2a4097ade5e98c5d4cae2",
       "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerGlassOverlays.kt" to "82a115d195711b391235b5f32a4d7b2bac75e494aef0ff22be55251f9307b54f",
     )
     expected.forEach { (path, digest) -> assertEquals(path, digest, sha(read(path))) }

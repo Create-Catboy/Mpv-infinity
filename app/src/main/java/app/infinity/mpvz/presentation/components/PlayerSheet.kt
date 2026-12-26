@@ -102,8 +102,8 @@ fun PlayerSheet(
   val glassSheetEnabled = liquidGlassSurfaces || playerControlsTheme.name != "Classic"
   val resolvedSurfaceColor =
     surfaceColor ?: if (glassSheetEnabled) {
-      if (sheetIsDark) Color.Black.copy(alpha = if (liquidGlassSurfaces) 0.30f else 0.24f)
-      else Color.White.copy(alpha = if (liquidGlassSurfaces) 0.34f else 0.26f)
+      if (sheetIsDark) Color(0xFF0A0D14).copy(alpha = if (liquidGlassSurfaces) 0.80f else 0.88f)
+      else Color(0xFFF6F8FC).copy(alpha = if (liquidGlassSurfaces) 0.78f else 0.86f)
     } else {
       MaterialTheme.colorScheme.surface
     }
@@ -254,8 +254,8 @@ fun PlayerSheet(
         Box(
           modifier = Modifier.background(
             if (liquidGlassSurfaces) {
-              if (sheetIsDark) Color(0xFF0E1117).copy(alpha = 0.56f)
-              else Color(0xFFF6F8FC).copy(alpha = 0.68f)
+              if (sheetIsDark) Color(0xFF0A0D14).copy(alpha = 0.80f)
+              else Color(0xFFF6F8FC).copy(alpha = 0.78f)
             } else {
               Color.Transparent
             },

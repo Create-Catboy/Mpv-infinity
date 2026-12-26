@@ -203,7 +203,7 @@ fun DraggablePanel(
                 .fillMaxHeight()
             },
           )
-          .liquidGlassPane(glass, maxOf(opacity, 0.92f), highlight, 24.dp, drawRim = !attached)
+          .liquidGlassPane(glass, maxOf(opacity, 0.94f), highlight, 24.dp, drawRim = !attached, thickSurface = true)
           .glassRimLight(shape = panelShape, enabled = attached && glass),
       shape = panelShape,
       color = if (glass) Color.Transparent else containerColor ?: colors.containerColor,
@@ -219,8 +219,8 @@ fun DraggablePanel(
             .fillMaxSize()
             .background(
               if (glass) {
-                if (panelIsDark) Color(0xFF0E1117).copy(alpha = 0.56f)
-                else Color(0xFFF6F8FC).copy(alpha = 0.68f)
+                if (panelIsDark) Color(0xFF0A0D14).copy(alpha = 0.80f)
+                else Color(0xFFF6F8FC).copy(alpha = 0.78f)
               } else {
                 Color.Transparent
               },

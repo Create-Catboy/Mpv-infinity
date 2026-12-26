@@ -204,12 +204,12 @@ internal fun WaveVisualizerOverlay(
               features.treble * 0.10f,
           )
 
-        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 10f else 3f))
-        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 12f else 4f))
-        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 15f else 6f))
+        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 18f else 5.5f))
+        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 20f else 6.5f))
+        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 24f else 8.5f))
         loudness +=
           (loudnessTarget - loudness) *
-            min(1f, dt * (if (loudnessTarget > loudness) 10f else 3.5f))
+            min(1f, dt * (if (loudnessTarget > loudness) 18f else 5.5f))
         val volumeTarget = features.volumeScale.coerceIn(0f, 1f)
         outputVolume +=
           (volumeTarget - outputVolume) * min(1f, dt * 8f)
@@ -265,6 +265,8 @@ internal fun WaveVisualizerOverlay(
       return clamped * clamped * (3f - 2f * clamped)
     }
 
+    val liveAudioCapture = features.active && features.hasRecentCapture(1_500_000_000L)
+
     fun drawRibbon(
       path: Path,
       color: Color,
@@ -273,9 +275,15 @@ internal fun WaveVisualizerOverlay(
       phase: Float,
       liftScale: Float,
       beatLift: Float,
+      bandEnergy: Float,
     ) {
       val availableLift = (trackTop - 1.dp.toPx()).coerceAtLeast(0f)
-      val lift = min((baseLift * liftScale + beatLift) * amplitudeFraction, availableLift)
+      val dynamicGain = if (liveAudioCapture) {
+        (0.28f + bandEnergy.coerceIn(0f, 1f) * 1.45f) * liftScale
+      } else {
+        liftScale
+      }
+      val lift = min((baseLift * dynamicGain + beatLift) * amplitudeFraction, availableLift)
       val joinInset = trackHalf.coerceAtLeast(1.dp.toPx())
       val ribbonStart = joinInset.coerceAtMost(waveEnd / 2f)
       val ribbonEnd = (waveEnd - joinInset).coerceAtLeast(ribbonStart)
@@ -285,7 +293,10 @@ internal fun WaveVisualizerOverlay(
         val edgeIn = smoothstep((x - ribbonStart) / (wavelength * 0.5f))
         val edgeOut = smoothstep((ribbonEnd - x) / (wavelength * 0.55f))
         val envelope = edgeIn * edgeOut
-        val undulation = 0.60f + 0.40f * sin((x / wavelength) * twoPi - phase)
+        val primaryWave = sin((x / wavelength) * twoPi - phase)
+        val harmonicWave = sin((x / (wavelength * 0.47f)) * twoPi + phase * 1.45f)
+        val harmonicMix = if (liveAudioCapture) 0.14f + bandEnergy.coerceIn(0f, 1f) * 0.34f else 0.16f
+        val undulation = (0.46f + 0.42f * primaryWave + harmonicMix * harmonicWave).coerceIn(0.06f, 1.15f)
         return trackTop - lift * undulation * envelope
       }
 
@@ -363,7 +374,7 @@ internal fun WaveVisualizerOverlay(
     val rearColor = if (glassEnabled) shiftHueColor(tones.bass, -36f, 1.18f, 0.92f).copy(alpha = 0.86f) else tones.bass.copy(alpha = 0.82f)
     val midColor = if (glassEnabled) shiftHueColor(tones.mid, 42f, 1.24f, 0.98f).copy(alpha = 0.90f) else tones.mid.copy(alpha = 0.88f)
     val frontColor = if (glassEnabled) shiftHueColor(tones.treble, 115f, 1.22f, 1.0f).copy(alpha = 0.96f) else tones.treble.copy(alpha = 0.94f)
-    val scale = if (compact) 0.52f else 1f
+    val scale = if (compact) 0.72f else 1f
     val waveLenScale = if (compact) 0.62f else 1f
 
     // Band-specific motion stays ordered rear > middle > front at every volume.
@@ -374,7 +385,8 @@ internal fun WaveVisualizerOverlay(
       baseLift = (15.5f * scale).dp.toPx(),
       phase = lowPhase,
       liftScale = rearLiftScale,
-      beatLift = (4f * scale).dp.toPx() * beatImpact,
+      beatLift = (7.5f * scale).dp.toPx() * beatImpact,
+      bandEnergy = lowLevel,
     )
     drawRibbon(
       path = midRibbonPath,
@@ -383,7 +395,8 @@ internal fun WaveVisualizerOverlay(
       baseLift = (12f * scale).dp.toPx(),
       phase = midPhase,
       liftScale = middleLiftScale,
-      beatLift = (3f * scale).dp.toPx() * beatImpact,
+      beatLift = (5.5f * scale).dp.toPx() * beatImpact,
+      bandEnergy = midLevel,
     )
     drawRibbon(
       path = highRibbonPath,
@@ -392,7 +405,8 @@ internal fun WaveVisualizerOverlay(
       baseLift = (9f * scale).dp.toPx(),
       phase = highPhase,
       liftScale = frontLiftScale,
-      beatLift = (2f * scale).dp.toPx() * beatImpact,
+      beatLift = (4.0f * scale).dp.toPx() * beatImpact,
+      bandEnergy = highLevel,
     )
   }
 }

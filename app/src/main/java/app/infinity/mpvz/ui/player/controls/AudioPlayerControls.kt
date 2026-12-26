@@ -1940,16 +1940,16 @@ fun AudioPlayerControls(
         val vignette = remember(fadeStart, isDarkHeaderBackdrop, shadeColor) {
           if (isDarkHeaderBackdrop) {
             Brush.verticalGradient(
-              0f to shadeColor.copy(alpha = 0.78f),
-              fadeStart to shadeColor.copy(alpha = 0.68f),
-              (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.24f),
+              0f to shadeColor.copy(alpha = 0.88f),
+              fadeStart to shadeColor.copy(alpha = 0.72f),
+              (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.28f),
               1f to shadeColor.copy(alpha = 0f),
             )
           } else {
             Brush.verticalGradient(
-              0f to shadeColor.copy(alpha = 0.66f),
-              fadeStart to shadeColor.copy(alpha = 0.44f),
-              (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.14f),
+              0f to shadeColor.copy(alpha = 0.90f),
+              fadeStart to shadeColor.copy(alpha = 0.68f),
+              (fadeStart + (1f - fadeStart) * 0.5f) to shadeColor.copy(alpha = 0.26f),
               1f to shadeColor.copy(alpha = 0f),
             )
           }
@@ -2644,11 +2644,12 @@ fun AudioPlayerControls(
               },
               modifier = Modifier.size(48.dp),
             ) {
-              Icon(
-                imageVector = if (isCurrentTrackFavorite) Icons.RoundedFilled.Favorite else Icons.RoundedFilled.FavoriteBorder,
+              app.infinity.mpvz.ui.icons.AnimatedFavoriteIcon(
+                isFavorite = isCurrentTrackFavorite,
                 contentDescription = if (isCurrentTrackFavorite) "Remove from Favorites" else "Add to Favorites",
-                tint = if (isCurrentTrackFavorite) (if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(30.dp),
+                activeTint = if (isDarkPlayerSurface) Color.White else MaterialTheme.colorScheme.primary,
+                inactiveTint = MaterialTheme.colorScheme.onSurface,
+                size = 30.dp,
               )
             }
 

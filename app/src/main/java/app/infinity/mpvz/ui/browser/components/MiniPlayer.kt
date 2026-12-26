@@ -415,7 +415,7 @@ private fun MiniPlayerContent(
 
   val nativeState by MediaPlaybackService.nativePlaybackState.collectAsStateWithLifecycle()
   val nativeActive = MediaPlaybackService.isNativeRendererOwner() && nativeState != null
-  val isPlaying = if (nativeActive) nativeState?.isPlaying == true else paused == false
+  val isPlaying = if (nativeActive) (nativeState?.isPlaying == true || (nativeState?.playWhenReady == true && nativeState?.isEnded != true)) else paused == false
   val artist = (if (nativeActive) nativeState?.artist?.takeIf { it.isNotBlank() } else null)
     ?: currentItem?.artist?.takeIf { it.isNotBlank() }
     ?: rawArtist?.takeIf { it.isNotBlank() }
@@ -643,15 +643,16 @@ private fun MiniPlayerContent(
           }
       }
 
-      // Constrain aspect ratio between 0.5 (portrait) and 2.4 (ultrawide)
-      val safeAspect = aspect.coerceIn(0.5f, 2.39f)
+      // Keep true natural aspect ratio (including 9:16 portrait videos without squashing)
+      val safeAspect = aspect.coerceIn(0.45f, 2.39f)
 
       val accentColor = MaterialTheme.colorScheme.primary
       val trackBgColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
       val durSec = if (nativeActive) (nativeState?.durationMs?.toFloat()?.div(1000f) ?: 0f) else (duration?.toFloat() ?: 0f)
       val posSec = if (nativeActive) (nativeState?.positionMs?.toFloat()?.div(1000f) ?: 0f) else (positionState.value?.toFloat() ?: 0f)
       val liveFraction = if (durSec > 0f) (posSec / durSec).coerceIn(0f, 1f) else 0f
-      val videoPreviewAspect = safeAspect.coerceIn(0.85f, 1.78f)
+      val videoPreviewAspect = safeAspect.coerceIn(0.45f, 2.0f)
+      val videoPreviewHeight = if (videoPreviewAspect < 0.85f) 58.dp else 46.dp
 
       fun seekVideoToFraction(targetFraction: Float) {
         if (durSec <= 0f) return
@@ -675,7 +676,7 @@ private fun MiniPlayerContent(
         ) {
           Box(
             modifier = Modifier
-              .height(44.dp)
+              .height(videoPreviewHeight)
               .aspectRatio(videoPreviewAspect)
               .clip(RoundedCornerShape(10.dp))
               .background(Color.Black),
@@ -1317,7 +1318,17 @@ private fun MiniPlayerGlassWavySeekbar(
   onSeekToFraction: (Float) -> Unit,
 ) {
   var scrubFraction by remember { mutableStateOf<Float?>(null) }
-  val displayFraction = scrubFraction ?: liveFraction
+  var pendingSeekFraction by remember { mutableStateOf<Float?>(null) }
+  LaunchedEffect(pendingSeekFraction, liveFraction) {
+    val target = pendingSeekFraction ?: return@LaunchedEffect
+    if (abs(liveFraction - target) < 0.025f) {
+      pendingSeekFraction = null
+    } else {
+      kotlinx.coroutines.delay(750L)
+      pendingSeekFraction = null
+    }
+  }
+  val displayFraction = scrubFraction ?: pendingSeekFraction ?: liveFraction
   val audioFeatures = remember { app.infinity.mpvz.ui.player.visualizer.AudioFeatures() }
   val secondaryColor = MaterialTheme.colorScheme.secondary
   val tertiaryColor = MaterialTheme.colorScheme.tertiary
@@ -1333,12 +1344,14 @@ private fun MiniPlayerGlassWavySeekbar(
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .height(24.dp)
+      .height(28.dp)
       .padding(horizontal = 2.dp)
       .pointerInput(durSec, nativeActive) {
         detectTapGestures { offset ->
           if (size.width > 0 && durSec > 0f) {
-            onSeekToFraction(offset.x / size.width.toFloat())
+            val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+            pendingSeekFraction = frac
+            onSeekToFraction(frac)
           }
         }
       }
@@ -1356,7 +1369,10 @@ private fun MiniPlayerGlassWavySeekbar(
             }
           },
           onDragEnd = {
-            scrubFraction?.let { onSeekToFraction(it) }
+            scrubFraction?.let { frac ->
+              pendingSeekFraction = frac
+              onSeekToFraction(frac)
+            }
             scrubFraction = null
           },
           onDragCancel = { scrubFraction = null },
@@ -1370,12 +1386,12 @@ private fun MiniPlayerGlassWavySeekbar(
       isSheetOpen = false,
       volumeScale = 1f,
       features = audioFeatures,
-      isPlaying = isPlaying && scrubFraction == null,
+      isPlaying = isPlaying,
       progressProvider = { displayFraction },
       trackHeight = 4.dp,
       modifier = Modifier
         .fillMaxWidth()
-        .height(22.dp)
+        .height(26.dp)
         .align(Alignment.Center),
       glassEnabled = glassEnabled,
       compact = true,

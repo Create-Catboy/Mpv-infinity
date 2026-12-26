@@ -219,7 +219,7 @@ fun LiquidGlassBackdropHost(
           continue
         }
         // Only the tiny UI copy is cropped/frosted. The actual video surface remains untouched.
-        val frostStrength = currentFrost
+        val frostStrength = if (largeSurface) maxOf(currentFrost, 1.45f) else currentFrost
         val sampled = withContext(Dispatchers.Default) {
           captureBuffers.sampleMutex.withLock {
             val target = captureBuffers.acquire(dimensions.first, dimensions.second)

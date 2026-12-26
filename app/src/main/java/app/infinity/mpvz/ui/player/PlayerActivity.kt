@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -3093,6 +3094,15 @@ class PlayerActivity :
       val audioOnly by viewModel.isAudioOnly.collectAsState()
       val isAudioThemeUi = audioOnly || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
       MpvInfinityTheme(showCustomThemeBackdrop = false, forceDarkTheme = !isAudioThemeUi) {
+        val isLightSystemBars = isAudioThemeUi && androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() >= 0.5f
+        androidx.compose.runtime.SideEffect {
+          if (isAudioThemeUi) {
+            runCatching {
+              windowInsetsController.isAppearanceLightStatusBars = isLightSystemBars
+              windowInsetsController.isAppearanceLightNavigationBars = isLightSystemBars
+            }
+          }
+        }
         val glass by androidx.compose.runtime.remember(appearancePreferences) {
           appearancePreferences.liquidGlassSurfaces.changes()
         }.collectAsState(initial = appearancePreferences.liquidGlassSurfaces.get())
@@ -3561,8 +3571,9 @@ class PlayerActivity :
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
                 show(WindowInsetsCompat.Type.statusBars())
                 show(WindowInsetsCompat.Type.navigationBars())
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
+                val lightBars = useLightSystemBarsForAudio()
+                isAppearanceLightStatusBars = lightBars
+                isAppearanceLightNavigationBars = lightBars
               }
             } catch (e: Exception) {
               Log.e(TAG, "Failed to show system bars for audio playback", e)
@@ -4665,6 +4676,15 @@ class PlayerActivity :
     binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
   }
 
+  private fun useLightSystemBarsForAudio(): Boolean =
+    when (appearancePreferences.darkMode.get()) {
+      app.infinity.mpvz.ui.theme.DarkMode.Light -> true
+      app.infinity.mpvz.ui.theme.DarkMode.Dark -> false
+      app.infinity.mpvz.ui.theme.DarkMode.System ->
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
+          android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
   private fun handleSystemBarsVisibility(insets: WindowInsetsCompat) {
     val isAudio = viewModel.isAudioOnly.value || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
     if (isAudio) {
@@ -4674,8 +4694,9 @@ class PlayerActivity :
           systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
           show(WindowInsetsCompat.Type.statusBars())
           show(WindowInsetsCompat.Type.navigationBars())
-          isAppearanceLightStatusBars = false
-          isAppearanceLightNavigationBars = false
+          val lightBars = useLightSystemBarsForAudio()
+          isAppearanceLightStatusBars = lightBars
+          isAppearanceLightNavigationBars = lightBars
         }
       } catch (_: Exception) {
       }
@@ -4739,8 +4760,9 @@ class PlayerActivity :
           systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
           show(WindowInsetsCompat.Type.statusBars())
           show(WindowInsetsCompat.Type.navigationBars())
-          isAppearanceLightStatusBars = false
-          isAppearanceLightNavigationBars = false
+          val lightBars = useLightSystemBarsForAudio()
+          isAppearanceLightStatusBars = lightBars
+          isAppearanceLightNavigationBars = lightBars
         }
       } catch (e: Exception) {
         Log.e(TAG, "Failed to show system bars for audio playback", e)
