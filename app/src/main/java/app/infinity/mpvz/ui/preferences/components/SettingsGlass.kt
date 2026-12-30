@@ -61,6 +61,7 @@ fun Modifier.settingsGlassSurface(
     highlight = highlight ?: tuning.highlight,
     cornerRadius = cornerRadius,
     materialRole = if (independent || inPopupWindow) GlassSurfacePolicy.MaterialRole.Regular
+      else if (cornerRadius == 20.dp) GlassSurfacePolicy.MaterialRole.Regular
       else GlassSurfacePolicy.MaterialRole.Clear,
   )
 }

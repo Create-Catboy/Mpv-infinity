@@ -941,6 +941,9 @@ object FolderListScreen : Screen {
           ) {
             if (!quickPlayFabDirect) {
               FloatingActionButtonMenuItem(
+                modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+                containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = {
                   isFabExpanded.value = false
                   filePicker.launch(arrayOf("video/*"))
@@ -956,6 +959,9 @@ object FolderListScreen : Screen {
               )
 
               FloatingActionButtonMenuItem(
+                modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+                containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = {
                   isFabExpanded.value = false
                   coroutineScope.launch {
@@ -978,6 +984,9 @@ object FolderListScreen : Screen {
               )
 
               FloatingActionButtonMenuItem(
+                modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+                containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = {
                   isFabExpanded.value = false
                   showLinkDialog.value = true

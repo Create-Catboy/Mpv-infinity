@@ -50,8 +50,8 @@ class AmbientAspectPolicyTest {
           customAspectRatio = -1.0,
         )
       assertNotNull(scale)
-      assertEquals(AmbientAspectPolicy.FULLSCREEN_SHADER_HALO_SCALE, scale!!.scaleX, 1e-6)
-      assertEquals(AmbientAspectPolicy.FULLSCREEN_SHADER_HALO_SCALE, scale.scaleY, 1e-6)
+      assertEquals(1.0, scale!!.scaleX, 1e-6)
+      assertEquals(1.0, scale.scaleY, 1e-6)
 
       val bounds =
         AmbientAspectPolicy.computeAmbientBounds(
@@ -62,8 +62,8 @@ class AmbientAspectPolicyTest {
           customAspectRatio = -1.0,
         )
       assertNotNull(bounds)
-      assertTrue("Width must be inset so ambient backdrop remains visible in $mode", bounds!!.width < 2000)
-      assertTrue("Height must be inset so ambient backdrop remains visible in $mode", bounds.height < 900)
+      assertEquals("Width must fill container without artificial bars in $mode", 2000, bounds!!.width)
+      assertEquals("Height must fill container without artificial bars in $mode", 900, bounds.height)
     }
   }
 

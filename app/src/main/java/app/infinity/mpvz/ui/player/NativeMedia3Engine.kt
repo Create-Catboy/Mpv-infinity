@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Log
 import android.view.View
+import android.view.Surface
 import android.view.SurfaceView
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -290,6 +291,7 @@ class NativeMedia3Engine internal constructor(
   private val flowDeviceSupported =
     Media3FlowVideoSink.deviceSupportsVulkanFlow(appContext)
   private val media3FlowSink = if (flowDeviceSupported) {
+    val engineRef = java.lang.ref.WeakReference(this)
     Media3FlowVideoSink(
       appContext,
       media3FlowTargetFps,
@@ -298,8 +300,9 @@ class NativeMedia3Engine internal constructor(
       media3FlowDebugSettings.visibilityResolverEnabled,
       media3FlowDebugSettings.softBlendEnabled,
       enableMedia3Flow,
-      ::publishFlowDiagnostics,
-    )
+    ) { diagnostics ->
+      engineRef.get()?.publishFlowDiagnostics(diagnostics)
+    }
   } else {
     null
   }
@@ -967,8 +970,75 @@ class NativeMedia3Engine internal constructor(
     player.addAnalyticsListener(analyticsListener)
   }
 
+  @Volatile private var isReleased: Boolean = false
+  private var miniPlayerSurface: Surface? = null
+  private var miniPlayerTextureView: android.view.TextureView? = null
+
+  fun attachMiniPlayerTextureView(textureView: android.view.TextureView) {
+    if (isReleased) return
+    miniPlayerTextureView = textureView
+    miniPlayerSurface = null
+    attachedView?.player = null
+    runCatching { player.setVideoTextureView(textureView) }
+  }
+
+  fun detachMiniPlayerTextureView(textureView: android.view.TextureView) {
+    if (miniPlayerTextureView !== textureView) return
+    miniPlayerTextureView = null
+    if (isReleased) return
+    runCatching { player.clearVideoTextureView(textureView) }
+    attachedView?.let { view ->
+      runCatching {
+        view.player = player
+        applyVideoViewport(view)
+        applyVideoScale()
+      }
+    }
+  }
+
+  fun attachMiniPlayerSurface(surface: Surface) {
+    if (isReleased || !surface.isValid) return
+    miniPlayerSurface = surface
+    attachedView?.player = null
+    runCatching { player.setVideoSurface(surface) }
+  }
+
+  fun detachMiniPlayerSurface(surface: Surface) {
+    if (miniPlayerSurface !== surface) return
+    miniPlayerSurface = null
+    if (isReleased) return
+    runCatching { player.clearVideoSurface(surface) }
+    attachedView?.let { view ->
+      runCatching {
+        view.player = player
+        applyVideoViewport(view)
+        applyVideoScale()
+      }
+    }
+  }
+
+  fun restoreAttachedPlayerView() {
+    val activeMiniSurface = miniPlayerSurface
+    val activeMiniTex = miniPlayerTextureView
+    if (activeMiniSurface == null && activeMiniTex == null) return
+    miniPlayerSurface = null
+    miniPlayerTextureView = null
+    if (isReleased) return
+    if (activeMiniSurface != null) runCatching { player.clearVideoSurface(activeMiniSurface) }
+    if (activeMiniTex != null) runCatching { player.clearVideoTextureView(activeMiniTex) }
+    attachedView?.let { view ->
+      runCatching {
+        view.player = player
+        applyVideoViewport(view)
+        applyVideoScale()
+      }
+    }
+  }
+
   fun attach(view: PlayerView) {
     surfaceCrop.detach()
+    miniPlayerSurface = null
+    miniPlayerTextureView = null
     attachedView?.player = null
     attachedView = view
     subtitleOverlay = view.rootView.findViewById(R.id.media3_subtitle_overlay)
@@ -1033,19 +1103,19 @@ class NativeMedia3Engine internal constructor(
     val requiresNativePassthrough = currentFormat?.let {
       Media3FlowVideoSink.requiresNativeHdrPassthrough(it)
     } == true
-    if (Media3FlowFormatPolicy.shouldReevaluateNativeRenderer(
-        previousInterpolationEnabled = wasEnabled,
-        interpolationEnabled = isEnabled,
-        requiresNativeHdrPassthrough = requiresNativePassthrough,
-      )
-    ) {
-      if (
+    val reevaluateRenderer = Media3FlowFormatPolicy.shouldReevaluateNativeRenderer(
+      previousInterpolationEnabled = wasEnabled,
+      interpolationEnabled = isEnabled,
+      requiresNativeHdrPassthrough = requiresNativePassthrough,
+    ) || (wasEnabled != isEnabled)
+    if (reevaluateRenderer) {
+      val releaseFlowSurface =
         NativeInterpolationRuntimePolicy.shouldReleaseFlowOutputSurfaceBeforeNativeRendererReselect(
           previousInterpolationEnabled = wasEnabled,
           interpolationEnabled = isEnabled,
           requiresNativePassthrough = requiresNativePassthrough,
-        )
-      ) {
+        ) || (wasEnabled && !isEnabled)
+      if (releaseFlowSurface) {
         // Flow's EGL window surface shares PlayerView's BufferQueue; fence its release before the
         // stock MediaCodec renderer reconnects that surface.
         if (!withContext(Dispatchers.IO) { flowSink.clearOutputSurfaceInfoAndAwait() }) {
@@ -2606,6 +2676,7 @@ class NativeMedia3Engine internal constructor(
   }
 
   fun release() {
+    isReleased = true
     cancelChapterScan()
     surfaceCrop.release()
     clearLoop()
@@ -2617,7 +2688,13 @@ class NativeMedia3Engine internal constructor(
     localStallRecoveryAttempts = 0
     localStallFallbackEmitted = false
     invalidatePlaybackMediaItemToken()
+    onEnded = null
     onPlaybackError = null
+    miniPlayerTextureView?.let { runCatching { player.clearVideoTextureView(it) } }
+    miniPlayerTextureView = null
+    miniPlayerSurface?.let { runCatching { player.clearVideoSurface(it) } }
+    miniPlayerSurface = null
+    runCatching { player.clearVideoSurface() }
     desiredAudioSelection = null
     desiredSubtitleSelection = null
     audioSelectionRestored = false
@@ -2949,3 +3026,18 @@ class NativeMedia3Engine internal constructor(
     if (player.currentMediaItem != null) loopHandler.post(timelineRunnable)
   }
 }
+
+private fun createAssExtractorsFactory(
+  defaultExtractorsFactory: androidx.media3.extractor.DefaultExtractorsFactory,
+  assSubtitleParserFactory: NativeSubtitleParserFactory,
+  assHandler: io.github.peerless2012.ass.media.AssHandler,
+): androidx.media3.extractor.ExtractorsFactory =
+  androidx.media3.extractor.ExtractorsFactory {
+    defaultExtractorsFactory.createExtractors().map { extractor ->
+      if (extractor is androidx.media3.extractor.mkv.MatroskaExtractor) {
+        io.github.peerless2012.ass.media.extractor.AssMatroskaExtractor(assSubtitleParserFactory, assHandler)
+      } else {
+        extractor
+      }
+    }.toTypedArray()
+  }

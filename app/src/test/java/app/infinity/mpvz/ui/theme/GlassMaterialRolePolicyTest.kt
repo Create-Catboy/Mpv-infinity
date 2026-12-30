@@ -120,7 +120,7 @@ class GlassMaterialRolePolicyTest {
     assertTrue(source("ui/theme/AgslRuntimeShaders.kt").contains("createBlurEffect(frostPx, frostPx"))
     // Both renderers solve the regular film instead of using a fixed opaque value.
     for (renderer in listOf(browser, player)) assertTrue(renderer.contains("GlassSurfacePolicy.regularAdaptiveFilmAlpha("))
-    assertTrue(player.contains("underlayLuma = sampled.second"))
+    assertTrue(player.contains("underlayLuma = smoothedLuma"))
     assertTrue(player.contains("if (materialRole == GlassSurfacePolicy.MaterialRole.Regular) size.maxDimension <= 1024.dp.toPx()"))
     assertTrue(player.contains("else size.minDimension <= 128.dp.toPx() && size.maxDimension <= 512.dp.toPx()"))
   }

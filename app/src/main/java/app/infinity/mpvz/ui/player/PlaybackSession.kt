@@ -524,6 +524,7 @@ object PlaybackSession : MPVLib.EventObserver {
         MPVLib.setOptionString("config-dir", configDir)
         MPVLib.setOptionString("gpu-shader-cache-dir", cacheDir)
         MPVLib.setOptionString("icc-cache-dir", cacheDir)
+        MPVLib.setOptionString("ao", "audiotrack")
         initOptions()
         ensureOwnerActive()
         MPVLib.init()

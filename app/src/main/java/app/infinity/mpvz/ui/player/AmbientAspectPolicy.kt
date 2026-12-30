@@ -83,10 +83,7 @@ object AmbientAspectPolicy {
     val fillsScreen =
       abs(rawScaleX - 1.0) < ASPECT_MATCH_EPSILON && abs(rawScaleY - 1.0) < ASPECT_MATCH_EPSILON
     return if (fillsScreen) {
-      AmbientShaderScale(
-        scaleX = FULLSCREEN_SHADER_HALO_SCALE,
-        scaleY = FULLSCREEN_SHADER_HALO_SCALE,
-      )
+      AmbientShaderScale(scaleX = 1.0, scaleY = 1.0)
     } else {
       AmbientShaderScale(scaleX = rawScaleX, scaleY = rawScaleY)
     }
@@ -124,14 +121,6 @@ object AmbientAspectPolicy {
     } else {
       videoWidth = containerWidth.toDouble()
       videoHeight = videoWidth / targetAspect
-    }
-
-    val coversContainer =
-      (videoWidth / containerWidth.toDouble()) >= (1.0 - ASPECT_MATCH_EPSILON) &&
-        (videoHeight / containerHeight.toDouble()) >= (1.0 - ASPECT_MATCH_EPSILON)
-    if (coversContainer) {
-      videoWidth *= FULLSCREEN_AMBIENT_INSET_SCALE
-      videoHeight *= FULLSCREEN_AMBIENT_INSET_SCALE
     }
 
     return AmbientBounds(

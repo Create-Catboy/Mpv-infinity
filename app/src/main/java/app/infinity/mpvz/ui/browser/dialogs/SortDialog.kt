@@ -11,6 +11,7 @@ import app.infinity.mpvz.ui.components.GlassOptionSheet
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -291,7 +293,17 @@ fun SortDialog(
                       shape = RoundedCornerShape(18.dp),
                       selected = toggle.checked,
                       onClick = { toggle.onCheckedChange(!toggle.checked) },
-                      label = { Text(text = sortSheetText(toggle.label)) },
+                      label = {
+                        Box(
+                          modifier = Modifier.defaultMinSize(minWidth = 44.dp),
+                          contentAlignment = Alignment.Center,
+                        ) {
+                          Text(
+                            text = sortSheetText(toggle.label),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                          )
+                        }
+                      },
                       colors =
                         if (glassEnabled) {
                           FilterChipDefaults.filterChipColors(
@@ -383,6 +395,17 @@ private fun SortTypeSelector(
                   } else {
                     MaterialTheme.colorScheme.surfaceContainerHighest
                   },
+              )
+              .then(
+                if (selected) {
+                  Modifier.border(
+                    width = 1.5.dp,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                    shape = AppShapeScale.large,
+                  )
+                } else {
+                  Modifier
+                },
               ),
           contentAlignment = Alignment.Center,
         ) {
@@ -392,7 +415,7 @@ private fun SortTypeSelector(
             modifier = Modifier.size(30.dp),
             tint =
               if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                if (glassEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
               },

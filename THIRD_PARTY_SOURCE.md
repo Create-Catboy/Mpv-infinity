@@ -11,7 +11,6 @@ SHA-256 values below are for the files in this checkout, not for an upstream dow
 | `app/libs/mpvlib.aar` | Standard all-ABI MPV AAR; MPV `f5bcfb195412e0ca733eac2e850879cd3b1ded18` (`v0.41.0-dev-gf5bcfb195`), FFmpeg `n9.0` | `2a1473006cf53c2276b42783d6a8914ae55a0b535e3fd0ac29daa4a64ecf0da7` |
 | `app/libs/mpvlib-no-vulkun.aar` | No-Vulkan all-ABI MPV AAR; same MPV/FFmpeg pins as above | `5329d780a5924f5de054eda2094ff92b47bc211d18e4c723a0dadadecda09a01` |
 | `app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so` | Standalone FFmpeg helper, arm64-v8a; upstream project labels its FFmpeg line `9.0` | `9085507b0dc32643b4d6d084a7e7d3469ef17907a7ba15c22d3997ed09c932aa` |
-| `app/src/main/jniLibs/arm64-v8a/libffprobe_exec.so` | Standalone FFprobe helper, arm64-v8a; upstream project labels its FFmpeg line `9.0` | `d8e929fcb2b3b5a1a7c8dc234f6d98834eaf8ff2ce408a85060a470b243e0bb5` |
 | `app/src/main/jniLibs/arm64-v8a/libpython.so` | Embedded CPython runtime, arm64-v8a; application bundle is labelled Python `3.13.12` | `e41982d1d30ec6de8a2e71b4cb46d67849ee00e85a78685064a1573e2d610d90` |
 | `app/src/main/jniLibs/armeabi-v7a/libpython.so` | Embedded CPython runtime, armeabi-v7a; bundle labelled Python `3.13.12` | `96baf206e847640175a76774103e765dd23b850a92f95ae3c114aef22bb9130f` |
 | `app/src/main/jniLibs/x86/libpython.so` | Embedded CPython runtime, x86; bundle labelled Python `3.13.12` | `87d45c647e5a457be6300bbebca2acb97a8f00a8eb5a365b6b3a97912ae3da5e` |

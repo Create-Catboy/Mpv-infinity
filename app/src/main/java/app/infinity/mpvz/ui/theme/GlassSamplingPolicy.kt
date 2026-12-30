@@ -8,7 +8,7 @@ object GlassSamplingPolicy {
   const val PlayingIntervalMs = 66L
   const val WarmPlayingIntervalMs = 120L
   const val PausedIntervalMs = 1000L
-  const val RetryIntervalMs = 1200L
+  const val RetryIntervalMs = 350L
   const val FailureLimit = 3
 
   fun canSample(enabled: Boolean, visible: Boolean, audioOnly: Boolean, hdr: Boolean,

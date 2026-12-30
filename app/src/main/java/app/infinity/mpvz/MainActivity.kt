@@ -66,6 +66,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -377,6 +378,9 @@ class MainActivity : AppCompatActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
+    if (hasFocus) {
+      syncSystemBarAppearance()
+    }
     if (hasFocus && !isPipMode && (pendingPipExitResolution || wasInPipMode)) {
       completePipExpansion()
     }
@@ -548,21 +552,32 @@ class MainActivity : AppCompatActivity() {
     (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
   private fun applyEdgeToEdge(isDarkMode: Boolean) {
-    if (appliedEdgeToEdgeDarkMode == isDarkMode) return
-
-    val synchronizedBarStyle =
-      SystemBarStyle.auto(
-        lightScrim = Color(0xFFF7F5F8).toArgb(),
-        darkScrim = Color(0xFF161217).toArgb(),
-      ) { isDarkMode }
-    enableEdgeToEdge(
-      statusBarStyle = synchronizedBarStyle,
-      navigationBarStyle = synchronizedBarStyle,
-    )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      window.isNavigationBarContrastEnforced = false
+    if (appliedEdgeToEdgeDarkMode != isDarkMode) {
+      val synchronizedBarStyle =
+        if (isDarkMode) {
+          SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        } else {
+          SystemBarStyle.light(
+            scrim = android.graphics.Color.TRANSPARENT,
+            darkScrim = Color(0xFF161217).toArgb(),
+          )
+        }
+      enableEdgeToEdge(
+        statusBarStyle = synchronizedBarStyle,
+        navigationBarStyle = synchronizedBarStyle,
+      )
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isNavigationBarContrastEnforced = false
+      }
+      appliedEdgeToEdgeDarkMode = isDarkMode
     }
-    appliedEdgeToEdgeDarkMode = isDarkMode
+    syncSystemBarAppearance(isDarkMode)
+  }
+
+  private fun syncSystemBarAppearance(isDarkMode: Boolean = appliedEdgeToEdgeDarkMode ?: isSystemInDarkThemeFromResources()) {
+    val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    controller.isAppearanceLightStatusBars = !isDarkMode
+    controller.isAppearanceLightNavigationBars = !isDarkMode
   }
 
   companion object {
@@ -723,7 +738,14 @@ class MainActivity : AppCompatActivity() {
                 val isNavBarOnScreen = NavigationBarState.isNavBarVisible
                 val navBarLeft = if (NavigationBarState.navbarLeftOffset > 0.dp) NavigationBarState.navbarLeftOffset else 16.dp
                 val navBarWidth = if (NavigationBarState.navbarWidth > 0.dp) NavigationBarState.navbarWidth else 320.dp
-                val startPadding = if (isNavBarOnScreen) (navBarLeft + navBarWidth + 12.dp) else 12.dp
+                val isLandscapeRailActive = !isPortrait && !isTablet &&
+                  !NavigationBarState.shouldHideNavigationBar &&
+                  !NavigationBarState.isPermissionDenied
+                val startPadding = when {
+                  isLandscapeRailActive -> 108.dp
+                  isNavBarOnScreen -> (navBarLeft + navBarWidth + 12.dp)
+                  else -> 12.dp
+                }
                 val bottomPadding = if (NavigationBarState.isInSelectionMode) {
                   NavigationBarState.selectionBarClearance
                 } else {
@@ -732,6 +754,7 @@ class MainActivity : AppCompatActivity() {
 
                 Modifier
                   .align(Alignment.BottomStart)
+                  .windowInsetsPadding(WindowInsets.displayCutout)
                   .padding(
                     start = startPadding,
                     end = 12.dp,

@@ -194,9 +194,9 @@ class AudioSpectrumAnalyzer(
 
     // Adaptive peak energy tracking for Automatic Gain Control (AGC)
     peakEnergyTracker = if (frameMaxMag > peakEnergyTracker) {
-      peakEnergyTracker * 0.7f + frameMaxMag * 0.3f
+      peakEnergyTracker * 0.65f + frameMaxMag * 0.35f
     } else {
-      (peakEnergyTracker * 0.995f).coerceAtLeast(0.15f)
+      (peakEnergyTracker * 0.975f).coerceAtLeast(0.06f)
     }
     val agcScale = 1.0f / peakEnergyTracker
 

@@ -79,6 +79,21 @@ internal fun ribbonLiftScale(
  * One UI 6 media-notification style visualizer: a solid ribbon grows above the elapsed
  * track, breathes with the music, and tapers back into the seekbar at the playhead.
  */
+private fun shiftHueColor(color: Color, hueDelta: Float, satBoost: Float, valBoost: Float): Color {
+  val argb = android.graphics.Color.argb(
+    255,
+    (color.red * 255f).toInt().coerceIn(0, 255),
+    (color.green * 255f).toInt().coerceIn(0, 255),
+    (color.blue * 255f).toInt().coerceIn(0, 255),
+  )
+  val hsv = FloatArray(3)
+  android.graphics.Color.colorToHSV(argb, hsv)
+  hsv[0] = (hsv[0] + hueDelta + 360f) % 360f
+  hsv[1] = (hsv[1].coerceAtLeast(0.42f) * satBoost).coerceIn(0.48f, 0.94f)
+  hsv[2] = (hsv[2].coerceAtLeast(0.55f) * valBoost).coerceIn(0.58f, 0.98f)
+  return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
 @Composable
 internal fun WaveVisualizerOverlay(
   palette: VisualizerPalette,
@@ -89,6 +104,9 @@ internal fun WaveVisualizerOverlay(
   progressProvider: () -> Float,
   trackHeight: Dp,
   modifier: Modifier = Modifier,
+  glassEnabled: Boolean = false,
+  compact: Boolean = false,
+  requestPermission: Boolean = true,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -107,22 +125,30 @@ internal fun WaveVisualizerOverlay(
   LaunchedEffect(volumeScale) {
     features.volumeScale = volumeScale.coerceIn(0f, 1f)
   }
-  LaunchedEffect(hasRecordPermission) {
-    if (!hasRecordPermission) recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+  LaunchedEffect(hasRecordPermission, requestPermission) {
+    if (requestPermission && !hasRecordPermission) recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
   }
 
   // Audio capture stays scoped to the visible visualizer so album-art-only playback
   // never holds the Visualizer effect or polls capture freshness in the background.
-  DisposableEffect(hasRecordPermission, features, isSheetOpen) {
+  val resolvedSessionId = (context as? app.infinity.mpvz.ui.player.PlayerActivity)?.nativeAudioSessionId() ?: 0
+  DisposableEffect(hasRecordPermission, features, isSheetOpen, resolvedSessionId) {
     val analyzer = if (hasRecordPermission && !isSheetOpen) AudioSpectrumAnalyzer(features) else null
     val job =
       scope.launch(Dispatchers.Default) {
         while (isActive && analyzer != null) {
           val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
-          if (!realAnalyzerActive.get() || !captureFresh) {
-            realAnalyzerActive.set(analyzer.start(0).isSuccess)
+          if (!captureFresh) {
+            val started = if (resolvedSessionId > 0) {
+              analyzer.start(resolvedSessionId).isSuccess || analyzer.start(0).isSuccess
+            } else {
+              analyzer.start(0).isSuccess
+            }
+            realAnalyzerActive.set(started)
+          } else {
+            realAnalyzerActive.set(true)
           }
-          delay(if (realAnalyzerActive.get()) 1_500L else 400L)
+          delay(if (realAnalyzerActive.get()) 1_800L else 500L)
         }
       }
     onDispose {
@@ -150,48 +176,63 @@ internal fun WaveVisualizerOverlay(
     }
     var previous = 0L
     var beatWasActive = false
-    fun responsiveLevel(value: Float): Float = sqrt(value.coerceIn(0f, 1f))
+    var lastLiveSignalNanos = 0L
+    fun responsiveLevel(value: Float): Float {
+      val v = value.coerceIn(0f, 1f)
+      return if (v <= 0f) 0f else Math.pow(v.toDouble(), 0.62).toFloat()
+    }
 
     while (true) {
       withFrameNanos { now ->
-        val dt = if (previous == 0L) 0f else (now - previous) / 1_000_000_000f
+        val dt = if (previous == 0L) 0f else ((now - previous) / 1_000_000_000f).coerceIn(0f, 0.05f)
         previous = now
-        val lowTarget =
+        val rawPeak = maxOf(features.energy, features.subBass, features.bass, features.mid, features.treble)
+        val hasFreshCapture = features.active && features.hasRecentCapture(1_500_000_000L)
+        if (hasFreshCapture && rawPeak > 0.015f) {
+          lastLiveSignalNanos = now
+        }
+        val liveSignalFlowing = lastLiveSignalNanos != 0L && (now - lastLiveSignalNanos) < 550_000_000L
+        val t = now / 1_000_000_000f
+        val lowTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.subBass * 0.45f +
-              features.bass * 0.35f +
-              features.beat * 0.12f +
-              features.energy * 0.08f,
+            features.subBass * 0.52f +
+              features.bass * 0.38f +
+              features.beat * 0.16f +
+              features.energy * 0.16f,
           )
-        val midTarget =
+        } else 0f
+        val midTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.lowMid * 0.25f +
-              features.mid * 0.45f +
-              features.energy * 0.20f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.10f,
+            features.lowMid * 0.30f +
+              features.mid * 0.52f +
+              features.energy * 0.26f +
+              features.spectralFlux.coerceIn(0f, 1f) * 0.18f,
           )
-        val highTarget =
+        } else 0f
+        val highTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.highMid * 0.25f +
-              features.treble * 0.45f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.22f +
-              features.beat * 0.08f,
+            features.highMid * 0.30f +
+              features.treble * 0.52f +
+              features.spectralFlux.coerceIn(0f, 1f) * 0.28f +
+              features.beat * 0.12f,
           )
-        val loudnessTarget =
+        } else 0f
+        val loudnessTarget = if (liveSignalFlowing) {
           responsiveLevel(
-            features.energy * 0.50f +
-              features.subBass * 0.10f +
-              features.bass * 0.15f +
-              features.mid * 0.15f +
-              features.treble * 0.10f,
+            features.energy * 0.55f +
+              features.subBass * 0.14f +
+              features.bass * 0.18f +
+              features.mid * 0.18f +
+              features.treble * 0.14f,
           )
+        } else 0f
 
-        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 10f else 3f))
-        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 12f else 4f))
-        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 15f else 6f))
+        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 18f else 5.5f))
+        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 20f else 6.5f))
+        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 24f else 8.5f))
         loudness +=
           (loudnessTarget - loudness) *
-            min(1f, dt * (if (loudnessTarget > loudness) 10f else 3.5f))
+            min(1f, dt * (if (loudnessTarget > loudness) 18f else 5.5f))
         val volumeTarget = features.volumeScale.coerceIn(0f, 1f)
         outputVolume +=
           (volumeTarget - outputVolume) * min(1f, dt * 8f)
@@ -225,6 +266,7 @@ internal fun WaveVisualizerOverlay(
   val lowRibbonPath = remember { Path() }
   val midRibbonPath = remember { Path() }
   val highRibbonPath = remember { Path() }
+  val crestStrokePath = remember { Path() }
   val tones = remember(palette) { ribbonTones(palette) }
 
   Canvas(modifier = modifier) {
@@ -246,6 +288,8 @@ internal fun WaveVisualizerOverlay(
       return clamped * clamped * (3f - 2f * clamped)
     }
 
+    val liveAudioCapture = features.active && features.hasRecentCapture(1_500_000_000L)
+
     fun drawRibbon(
       path: Path,
       color: Color,
@@ -254,9 +298,15 @@ internal fun WaveVisualizerOverlay(
       phase: Float,
       liftScale: Float,
       beatLift: Float,
+      bandEnergy: Float,
     ) {
       val availableLift = (trackTop - 1.dp.toPx()).coerceAtLeast(0f)
-      val lift = min((baseLift * liftScale + beatLift) * amplitudeFraction, availableLift)
+      val dynamicGain = if (liveAudioCapture) {
+        (0.28f + bandEnergy.coerceIn(0f, 1f) * 1.45f) * liftScale
+      } else {
+        liftScale
+      }
+      val lift = min((baseLift * dynamicGain + beatLift) * amplitudeFraction, availableLift)
       val joinInset = trackHalf.coerceAtLeast(1.dp.toPx())
       val ribbonStart = joinInset.coerceAtMost(waveEnd / 2f)
       val ribbonEnd = (waveEnd - joinInset).coerceAtLeast(ribbonStart)
@@ -266,23 +316,69 @@ internal fun WaveVisualizerOverlay(
         val edgeIn = smoothstep((x - ribbonStart) / (wavelength * 0.5f))
         val edgeOut = smoothstep((ribbonEnd - x) / (wavelength * 0.55f))
         val envelope = edgeIn * edgeOut
-        val undulation = 0.60f + 0.40f * sin((x / wavelength) * twoPi - phase)
+        val primaryWave = sin((x / wavelength) * twoPi - phase)
+        val harmonicWave = sin((x / (wavelength * 0.47f)) * twoPi + phase * 1.45f)
+        val harmonicMix = if (liveAudioCapture) 0.14f + bandEnergy.coerceIn(0f, 1f) * 0.34f else 0.16f
+        val undulation = (0.46f + 0.42f * primaryWave + harmonicMix * harmonicWave).coerceIn(0.06f, 1.15f)
         return trackTop - lift * undulation * envelope
       }
 
       val step = 1.dp.toPx().coerceAtLeast(1f)
       val baseline = trackTop + min(trackHalf, 1.5.dp.toPx())
       path.reset()
+      crestStrokePath.reset()
+      val startY = ribbonTop(ribbonStart)
       path.moveTo(ribbonStart, baseline)
-      path.lineTo(ribbonStart, ribbonTop(ribbonStart))
+      path.lineTo(ribbonStart, startY)
+      crestStrokePath.moveTo(ribbonStart, startY)
       var x = ribbonStart
       while (x < ribbonEnd) {
         x = min(x + step, ribbonEnd)
-        path.lineTo(x, ribbonTop(x))
+        val y = ribbonTop(x)
+        path.lineTo(x, y)
+        crestStrokePath.lineTo(x, y)
       }
       path.lineTo(ribbonEnd, baseline)
       path.close()
-      drawPath(path = path, color = color)
+      if (glassEnabled) {
+        val topY = (trackTop - lift).coerceAtLeast(0f)
+        // Subtle depth separation shadow beneath each glass ribbon so stacked layers pop
+        drawPath(
+          path = crestStrokePath,
+          color = Color.Black.copy(alpha = 0.16f),
+          style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = (if (compact) 1.6.dp else 2.2.dp).toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+          ),
+        )
+        // Rich multi-hue translucent glass fill with internal luminous refraction band
+        val glassBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+          0f to color.copy(alpha = (color.alpha * 0.68f).coerceIn(0.32f, 0.68f)),
+          0.38f to androidx.compose.ui.graphics.lerp(color, Color.White, 0.34f).copy(alpha = (color.alpha * 0.44f).coerceIn(0.20f, 0.46f)),
+          1f to color.copy(alpha = (color.alpha * 0.22f).coerceIn(0.10f, 0.28f)),
+          startY = topY,
+          endY = baseline,
+        )
+        drawPath(path = path, brush = glassBrush)
+        // Glossy specular glass rim blending crisp highlight into each layer's own tint
+        drawPath(
+          path = crestStrokePath,
+          brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+            colors = listOf(
+              androidx.compose.ui.graphics.lerp(color, Color.White, 0.68f).copy(alpha = 0.90f),
+              color.copy(alpha = 0.62f),
+            ),
+            startY = topY,
+            endY = baseline,
+          ),
+          style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = (if (compact) 1.0.dp else 1.25.dp).toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+          ),
+        )
+      } else {
+        drawPath(path = path, color = color)
+      }
     }
 
     val rearLiftScale = ribbonLiftScale(outputVolume, loudness, lowLevel)
@@ -298,33 +394,42 @@ internal fun WaveVisualizerOverlay(
       )
     val beatImpact = beatPulse * outputVolume
 
+    val rearColor = if (glassEnabled) shiftHueColor(tones.bass, -12f, 1.10f, 0.88f).copy(alpha = 0.84f) else tones.bass.copy(alpha = 0.82f)
+    val midColor = if (glassEnabled) shiftHueColor(tones.mid, 0f, 1.12f, 0.96f).copy(alpha = 0.88f) else tones.mid.copy(alpha = 0.88f)
+    val frontColor = if (glassEnabled) shiftHueColor(tones.treble, 12f, 1.14f, 1.0f).copy(alpha = 0.94f) else tones.treble.copy(alpha = 0.94f)
+    val scale = if (compact) 0.72f else 1f
+    val waveLenScale = if (compact) 0.62f else 1f
+
     // Band-specific motion stays ordered rear > middle > front at every volume.
     drawRibbon(
       path = lowRibbonPath,
-      color = tones.bass.copy(alpha = 0.82f),
-      wavelength = 108.dp.toPx(),
-      baseLift = 15.5.dp.toPx(),
+      color = rearColor,
+      wavelength = (108f * waveLenScale).dp.toPx(),
+      baseLift = (15.5f * scale).dp.toPx(),
       phase = lowPhase,
       liftScale = rearLiftScale,
-      beatLift = 4.dp.toPx() * beatImpact,
+      beatLift = (7.5f * scale).dp.toPx() * beatImpact,
+      bandEnergy = lowLevel,
     )
     drawRibbon(
       path = midRibbonPath,
-      color = tones.mid.copy(alpha = 0.88f),
-      wavelength = 66.dp.toPx(),
-      baseLift = 12.dp.toPx(),
+      color = midColor,
+      wavelength = (66f * waveLenScale).dp.toPx(),
+      baseLift = (12f * scale).dp.toPx(),
       phase = midPhase,
       liftScale = middleLiftScale,
-      beatLift = 3.dp.toPx() * beatImpact,
+      beatLift = (5.5f * scale).dp.toPx() * beatImpact,
+      bandEnergy = midLevel,
     )
     drawRibbon(
       path = highRibbonPath,
-      color = tones.treble.copy(alpha = 0.94f),
-      wavelength = 40.dp.toPx(),
-      baseLift = 9.dp.toPx(),
+      color = frontColor,
+      wavelength = (40f * waveLenScale).dp.toPx(),
+      baseLift = (9f * scale).dp.toPx(),
       phase = highPhase,
       liftScale = frontLiftScale,
-      beatLift = 2.dp.toPx() * beatImpact,
+      beatLift = (4.0f * scale).dp.toPx() * beatImpact,
+      bandEnergy = highLevel,
     )
   }
 }

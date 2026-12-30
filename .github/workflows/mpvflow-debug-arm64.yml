@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - Mpv∞-flow
+      - wip/hdr-glass-staging
     paths-ignore:
       - .github/workflows/mpvflow-debug-arm64.yml
       - .github/workflows/mpv-lgpl-aar.yml
@@ -125,6 +126,14 @@ jobs:
           key: ${{ steps.mpvflow-runtime-cache.outputs.cache-primary-key }}
       - name: Run Standard arm64 Debug unit tests
         run: ./gradlew testStandardDebugUnitTest :media3-decoder-ffmpeg:testDebugUnitTest -PtargetAbi=arm64-v8a -PmpvFlowMpvBuild=true --stacktrace --no-daemon --max-workers=2
+      - name: Restore persistent debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "$DEBUG_KEYSTORE_BASE64" ]]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+          fi
       - name: Assemble one Standard arm64-v8a Debug APK
         run: ./gradlew assembleStandardDebug -PtargetAbi=arm64-v8a -PmpvFlowMpvBuild=true --stacktrace --no-daemon --max-workers=2
       - name: Verify Standard arm64 Debug APK contents

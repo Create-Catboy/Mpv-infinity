@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
@@ -142,7 +143,7 @@ fun DraggablePanel(
             Modifier
           },
         ),
-    contentAlignment = if (isPortrait) Alignment.Center else Alignment.CenterEnd,
+    contentAlignment = if (isPortrait) Alignment.BottomCenter else Alignment.CenterEnd,
   ) {
     val density = LocalDensity.current
     val parentWidthPx = with(density) { maxWidth.toPx() }
@@ -202,7 +203,7 @@ fun DraggablePanel(
                 .fillMaxHeight()
             },
           )
-          .liquidGlassPane(glass, opacity, highlight, 24.dp, drawRim = !attached)
+          .liquidGlassPane(glass, maxOf(opacity, 0.94f), highlight, 24.dp, drawRim = !attached, thickSurface = true)
           .glassRimLight(shape = panelShape, enabled = attached && glass),
       shape = panelShape,
       color = if (glass) Color.Transparent else containerColor ?: colors.containerColor,
@@ -211,10 +212,19 @@ fun DraggablePanel(
       shadowElevation = if (glass) 0.dp else shadowElevation,
       border = if (glass) null else border,
     ) {
+      val panelIsDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
       Column(
         modifier =
           Modifier
             .fillMaxSize()
+            .background(
+              if (glass) {
+                if (panelIsDark) Color(0xFF0A0D14).copy(alpha = 0.80f)
+                else Color(0xFFF6F8FC).copy(alpha = 0.78f)
+              } else {
+                Color.Transparent
+              },
+            )
             .then(
               if (attached) {
                 with(density) {

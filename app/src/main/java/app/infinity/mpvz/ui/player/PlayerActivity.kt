@@ -61,6 +61,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.constraintlayout.widget.ConstraintLayout
@@ -265,33 +266,42 @@ class PlayerActivity :
       media3FlowVisibilityResolverDebug = decoderPreferences.mpvFlowVisibilityResolverDebug.get(),
       media3FlowSoftBlendDebug = decoderPreferences.mpvFlowSoftBlendDebug.get(),
     ).also { engine ->
+      val activityRef = WeakReference(this)
       engine.onEnded = { itemToken ->
-        val callbackToken = capturePlayerObserverCallbackToken()
-        runOnUiThread {
-          if (!isPlayerObserverCallbackCurrent(callbackToken) ||
-            !PlaybackItemEpochPolicy.isCurrent(
-              itemToken,
-              currentEpoch = engine.currentPlaybackMediaEpoch,
-              currentPlaybackGeneration = PlaybackSession.state.value.generation,
-            ) ||
-            !ownsPlaybackSession() || isFinishing || isDestroyed ||
-            !isNativeEngineActive() || nativeEngineOrNull() !== engine
-          ) return@runOnUiThread
-          handleNativePlaybackEnded()
+        val activity = activityRef.get()
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+          val callbackToken = activity.capturePlayerObserverCallbackToken()
+          activity.runOnUiThread {
+            val host = activityRef.get() ?: return@runOnUiThread
+            if (!host.isPlayerObserverCallbackCurrent(callbackToken) ||
+              !PlaybackItemEpochPolicy.isCurrent(
+                itemToken,
+                currentEpoch = engine.currentPlaybackMediaEpoch,
+                currentPlaybackGeneration = PlaybackSession.state.value.generation,
+              ) ||
+              !host.ownsPlaybackSession() || host.isFinishing || host.isDestroyed ||
+              !host.isNativeEngineActive() || host.nativeEngineOrNull() !== engine
+            ) return@runOnUiThread
+            host.handleNativePlaybackEnded()
+          }
         }
       }
       engine.onPlaybackError = { error, itemToken ->
-        val callbackToken = capturePlayerObserverCallbackToken()
-        runOnUiThread {
-          if (!isPlayerObserverCallbackCurrent(callbackToken) ||
-            !PlaybackItemEpochPolicy.isCurrent(
-              itemToken,
-              currentEpoch = engine.currentPlaybackMediaEpoch,
-              currentPlaybackGeneration = PlaybackSession.state.value.generation,
-            ) ||
-            !ownsPlaybackSession() || !isNativeEngineActive() || nativeEngineOrNull() !== engine
-          ) return@runOnUiThread
-          handleNativePlaybackError(error)
+        val activity = activityRef.get()
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+          val callbackToken = activity.capturePlayerObserverCallbackToken()
+          activity.runOnUiThread {
+            val host = activityRef.get() ?: return@runOnUiThread
+            if (!host.isPlayerObserverCallbackCurrent(callbackToken) ||
+              !PlaybackItemEpochPolicy.isCurrent(
+                itemToken,
+                currentEpoch = engine.currentPlaybackMediaEpoch,
+                currentPlaybackGeneration = PlaybackSession.state.value.generation,
+              ) ||
+              !host.ownsPlaybackSession() || !host.isNativeEngineActive() || host.nativeEngineOrNull() !== engine
+            ) return@runOnUiThread
+            host.handleNativePlaybackError(error)
+          }
         }
       }
     }
@@ -1312,6 +1322,9 @@ class PlayerActivity :
       speed = speed,
       hasNext = hasNextQueueItem(),
       hasPrevious = hasPreviousQueueItem(),
+      hasVideo = ((snapshot?.videoWidth ?: player?.videoSize?.width ?: 0) > 0 && (snapshot?.videoHeight ?: player?.videoSize?.height ?: 0) > 0),
+      videoWidth = snapshot?.videoWidth ?: player?.videoSize?.width ?: 0,
+      videoHeight = snapshot?.videoHeight ?: player?.videoSize?.height ?: 0,
     )
   }
 
@@ -1391,6 +1404,30 @@ class PlayerActivity :
       override fun setVolumeScale(scale: Float) {
         runOnUiThread {
           nativeEngineOrNull()?.setVolumeScale(scale)
+        }
+      }
+
+      override fun attachMiniPlayerSurface(surface: android.view.Surface) {
+        runOnUiThread {
+          nativeEngineOrNull()?.attachMiniPlayerSurface(surface)
+        }
+      }
+
+      override fun detachMiniPlayerSurface(surface: android.view.Surface) {
+        runOnUiThread {
+          nativeEngineOrNull()?.detachMiniPlayerSurface(surface)
+        }
+      }
+
+      override fun attachMiniPlayerTextureView(textureView: android.view.TextureView) {
+        runOnUiThread {
+          nativeEngineOrNull()?.attachMiniPlayerTextureView(textureView)
+        }
+      }
+
+      override fun detachMiniPlayerTextureView(textureView: android.view.TextureView) {
+        runOnUiThread {
+          nativeEngineOrNull()?.detachMiniPlayerTextureView(textureView)
         }
       }
     }
@@ -1875,12 +1912,63 @@ class PlayerActivity :
   private var mpvAssetPreparationJob: Job? = null
   private var mpvCorePreparationJob: Deferred<String?>? = null
 
+  private fun updatePendingStartMinimized(sourceIntent: Intent?) {
+    val explicitStartMinimized = sourceIntent?.getBooleanExtra(EXTRA_START_MINIMIZED, false) == true
+    val openingFromUi =
+      sourceIntent?.action == MediaPlaybackService.ACTION_OPEN_PLAYER ||
+        sourceIntent?.getStringExtra("launch_source") == "notification" ||
+        sourceIntent?.getStringExtra("launch_source") == "mini_player"
+    pendingStartMinimizedAudio =
+      explicitStartMinimized && !openingFromUi && sourceIntent != null && isKnownAudioLaunch(sourceIntent)
+  }
+
+  private fun maybeCompleteStartMinimizedAudio() {
+    if (!pendingStartMinimizedAudio || isFinishing || isDestroyed) return
+    pendingStartMinimizedAudio = false
+    when (startBackgroundPlayback(allowUserPrompt = false)) {
+      BackgroundPlaybackStartResult.Started -> {
+        miniPlayerHandoffRequested = true
+        pendingBackNavigationBackgroundTransition = true
+        completePendingBackgroundHandoff()
+      }
+      else -> Unit
+    }
+  }
+
+  private fun applyStartMinimizedWindowVisibility(hidden: Boolean) {
+    if (hidden) {
+      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+      window.setDimAmount(0f)
+      window.decorView.alpha = 0f
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching { setTranslucent(true) }
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+      } else {
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+      }
+    } else {
+      window.decorView.alpha = 1f
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        runCatching { setTranslucent(false) }
+      }
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     val startupTiming = StartupTiming("PlayerActivity")
     startupPhaseTiming = startupTiming
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     startupTiming.mark("super_onCreate")
+    updatePendingStartMinimized(intent)
+    if (pendingStartMinimizedAudio) {
+      applyStartMinimizedWindowVisibility(true)
+    } else if (intent?.getBooleanExtra("open_from_mini_player", false) != true) {
+      applyStartMinimizedWindowVisibility(false)
+    }
     activeNativeCloseActivity = WeakReference(this)
     startWatchStatsTicker()
     requestAudioOpenFromMini(intent)
@@ -3106,7 +3194,18 @@ class PlayerActivity :
     binding.controls.setContent {
       // The controls ComposeView sits above the native video surface. Do not draw the
       // library custom media backdrop here or it will cover the episode while audio continues.
-      MpvInfinityTheme(showCustomThemeBackdrop = false) {
+      val audioOnly by viewModel.isAudioOnly.collectAsState()
+      val isAudioThemeUi = audioOnly || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
+      MpvInfinityTheme(showCustomThemeBackdrop = false, forceDarkTheme = !isAudioThemeUi) {
+        val isLightSystemBars = isAudioThemeUi && androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() >= 0.5f
+        androidx.compose.runtime.SideEffect {
+          if (isAudioThemeUi) {
+            runCatching {
+              windowInsetsController.isAppearanceLightStatusBars = isLightSystemBars
+              windowInsetsController.isAppearanceLightNavigationBars = isLightSystemBars
+            }
+          }
+        }
         val glass by androidx.compose.runtime.remember(appearancePreferences) {
           appearancePreferences.liquidGlassSurfaces.changes()
         }.collectAsState(initial = appearancePreferences.liquidGlassSurfaces.get())
@@ -3115,7 +3214,6 @@ class PlayerActivity :
         val panel by viewModel.panelShown.collectAsState()
         val volumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
         val brightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
-        val audioOnly by viewModel.isAudioOnly.collectAsState()
         val state by PlaybackSession.state.collectAsState()
         val native by nativePlaybackSnapshot.collectAsState()
         val nativeFrame by nativeFirstFrame.collectAsState()
@@ -3211,7 +3309,7 @@ class PlayerActivity :
       val orientation = LocalConfiguration.current.orientation
       val nativeActive = glassEngineMode == PlaybackEngineMode.NATIVE
       val ambientHdrActive =
-        hdrScreenMode != HdrScreenMode.OFF ||
+        (!nativeActive && hdrScreenMode != HdrScreenMode.OFF) ||
           playbackState.currentItem?.hdrMetadata == true ||
           (nativeActive &&
             (nativeSnapshot.videoDynamicRange in setOf("HDR10", "HLG", "Dolby Vision") ||
@@ -3268,9 +3366,17 @@ class PlayerActivity :
           playbackReady &&
           !active &&
           videoZoom < 0f
+      val tintOnlyCapture =
+        enabled &&
+          lifecycleActive &&
+          !isAudioOnly &&
+          !isAmbientPipMode &&
+          playbackReady &&
+          !active &&
+          !revealsAmbientBackdrop
       // Skip PixelCopy ambient capture on HDR surfaces so SurfaceFlinger/HWC keeps the video on
       // the zero-copy hardware HDR overlay plane instead of falling back to SDR GPU composition.
-      val captureActive = !ambientHdrActive && (active || revealsAmbientBackdrop)
+      val captureActive = !ambientHdrActive && (active || revealsAmbientBackdrop || tintOnlyCapture)
       val ambientSurface = if (nativeActive) {
         binding.media3Player.videoSurfaceView as? android.view.SurfaceView
       } else {
@@ -3281,7 +3387,7 @@ class PlayerActivity :
           surfaceView = surface,
           active = captureActive,
           playbackGeneration = ambientPlaybackKey,
-          hdrScreenMode = hdrScreenMode,
+          hdrScreenMode = if (nativeActive) HdrScreenMode.OFF else hdrScreenMode,
           orientation = orientation,
           isSurfaceReadyProvider = {
             if (nativeActive) {
@@ -3311,6 +3417,7 @@ class PlayerActivity :
       // YouTube Ambient's SurfaceView aligned with the newly cropped content rectangle.
       val showAmbientBackdrop = presentationActive ||
         (revealsAmbientBackdrop && ambientFrame.supported && ambientFrame.frame != null)
+      val zoomedIn = videoZoom > 0.001f
       LaunchedEffect(
         active,
         presentationActive,
@@ -3319,6 +3426,8 @@ class PlayerActivity :
         videoCrop,
         videoAspect,
         customAspectRatio,
+        orientation,
+        zoomedIn,
       ) {
         // Do not resize the video until a real ambient frame exists. Otherwise MPV briefly
         // renders fullscreen and is then compressed into the ambient aspect window.
@@ -3327,9 +3436,10 @@ class PlayerActivity :
       }
 
       // Player glass cannot sample this ComposeView, so share its colour with the controls.
-      LaunchedEffect(presentationActive, showAmbientBackdrop, ambientFrame.base) {
+      val publishAmbientTint = showAmbientBackdrop || (tintOnlyCapture && ambientFrame.supported)
+      LaunchedEffect(presentationActive, showAmbientBackdrop, publishAmbientTint, ambientFrame.base) {
         app.infinity.mpvz.ui.theme.PlayerAmbientTint.publish(
-          if (showAmbientBackdrop) ambientFrame.base else null,
+          if (publishAmbientTint) ambientFrame.base else null,
         )
       }
       androidx.compose.runtime.DisposableEffect(Unit) {
@@ -3349,6 +3459,8 @@ class PlayerActivity :
         ) {
           viewModel.setAmbientLifecycleActive(true)
           binding.player.alpha = 1f
+        } else if (nativeActive && nativeFrameAvailable) {
+          viewModel.setAmbientLifecycleActive(true)
         }
       }
 
@@ -3397,6 +3509,10 @@ class PlayerActivity :
     val nativeActive = isNativeEngineActive()
     val videoView = if (nativeActive) binding.media3Player else binding.player
     if (!isVideoAmbientPresentationActive || videoView.visibility != View.VISIBLE) return
+    if (viewModel.videoZoom.value > 0.001f) {
+      restoreFullSizePlayerBounds()
+      return
+    }
     // Keep the entire viewport available for the automatic scale, including the side margins.
     val dynamic = if (nativeActive) playerPreferences.dynamicCrop.get() else viewModel.mpvDynamicCrop.value
     if (dynamic) {
@@ -3431,6 +3547,16 @@ class PlayerActivity :
     val videoWidth = bounds.width
     val videoHeight = bounds.height
 
+    binding.root.clipChildren = false
+    binding.root.clipToPadding = false
+    if (nativeActive) {
+      binding.media3Player.clipChildren = false
+      binding.media3Player.clipToPadding = false
+      (binding.media3Player.videoSurfaceView?.parent as? ViewGroup)?.apply {
+        clipChildren = false
+        clipToPadding = false
+      }
+    }
     val params = videoView.layoutParams as ConstraintLayout.LayoutParams
     if (params.width == videoWidth && params.height == videoHeight) return
     params.width = videoWidth
@@ -3540,7 +3666,15 @@ class PlayerActivity :
         }.collect { (position, flips, crop) ->
           val (zoom, manualX, manualY) = position
           // Keep the subtitle overlays outside the native surface transform.
+          binding.root.clipChildren = false
+          binding.root.clipToPadding = false
+          binding.media3Player.clipChildren = false
+          binding.media3Player.clipToPadding = false
           binding.media3Player.videoSurfaceView?.apply {
+            (parent as? ViewGroup)?.apply {
+              clipChildren = false
+              clipToPadding = false
+            }
             val scale = 2f.pow(zoom) * (nativeEngineOrNull()?.directCropScale ?: 1f)
             this.scaleX = if (flips.isMirrored) -scale else scale
             this.scaleY = if (flips.isVerticalFlipped) -scale else scale
@@ -3664,14 +3798,18 @@ class PlayerActivity :
             viewModel.showControls()
             hideMpvSurfaceForMusic()
             setOrientation()
+            if (pendingStartMinimizedAudio && hasReadyBackgroundPlaybackSession()) {
+              maybeCompleteStartMinimizedAudio()
+            }
             try {
               WindowCompat.setDecorFitsSystemWindows(window, false)
               windowInsetsController.apply {
                 systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
                 show(WindowInsetsCompat.Type.statusBars())
                 show(WindowInsetsCompat.Type.navigationBars())
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
+                val lightBars = useLightSystemBarsForAudio()
+                isAppearanceLightStatusBars = lightBars
+                isAppearanceLightNavigationBars = lightBars
               }
             } catch (e: Exception) {
               Log.e(TAG, "Failed to show system bars for audio playback", e)
@@ -3985,6 +4123,10 @@ class PlayerActivity :
     }
 
 
+    runCatching {
+      nativeEngineOrNull()?.onEnded = null
+      nativeEngineOrNull()?.onPlaybackError = null
+    }
     runCatching {
       mediaLoadJob?.cancel()
       cancelPlaybackLoadRecovery()
@@ -4356,6 +4498,7 @@ class PlayerActivity :
    * Opened from the browser mini player: incremented so AudioPlayerControls can run the
    * mini-to-full expansion. Only set when the translucent window was actually granted.
    */
+  private var pendingStartMinimizedAudio: Boolean = false
   val audioOpenFromMiniRequest = androidx.compose.runtime.mutableIntStateOf(0)
   private var audioWindowBackground: android.graphics.drawable.Drawable? = null
   // player_layout's root paints opaque black for video. A translucent window alone does not
@@ -4785,6 +4928,15 @@ class PlayerActivity :
     binding.root.post { ViewCompat.requestApplyInsets(binding.root) }
   }
 
+  private fun useLightSystemBarsForAudio(): Boolean =
+    when (appearancePreferences.darkMode.get()) {
+      app.infinity.mpvz.ui.theme.DarkMode.Light -> true
+      app.infinity.mpvz.ui.theme.DarkMode.Dark -> false
+      app.infinity.mpvz.ui.theme.DarkMode.System ->
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) !=
+          android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
   private fun handleSystemBarsVisibility(insets: WindowInsetsCompat) {
     val isAudio = viewModel.isAudioOnly.value || isKnownAudioLaunch(intent) || isCurrentMediaKnownAudio()
     if (isAudio) {
@@ -4794,8 +4946,9 @@ class PlayerActivity :
           systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
           show(WindowInsetsCompat.Type.statusBars())
           show(WindowInsetsCompat.Type.navigationBars())
-          isAppearanceLightStatusBars = false
-          isAppearanceLightNavigationBars = false
+          val lightBars = useLightSystemBarsForAudio()
+          isAppearanceLightStatusBars = lightBars
+          isAppearanceLightNavigationBars = lightBars
         }
       } catch (_: Exception) {
       }
@@ -4859,8 +5012,9 @@ class PlayerActivity :
           systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
           show(WindowInsetsCompat.Type.statusBars())
           show(WindowInsetsCompat.Type.navigationBars())
-          isAppearanceLightStatusBars = false
-          isAppearanceLightNavigationBars = false
+          val lightBars = useLightSystemBarsForAudio()
+          isAppearanceLightStatusBars = lightBars
+          isAppearanceLightNavigationBars = lightBars
         }
       } catch (e: Exception) {
         Log.e(TAG, "Failed to show system bars for audio playback", e)
@@ -6606,6 +6760,7 @@ class PlayerActivity :
     if ((!mpvInitialized && !isNativeEngineActive()) || !ownsPlaybackSession()) return
     if (!isInPictureInPictureMode && hasWindowFocus()) completePipExpansion()
     restoreForegroundVideoAndAmbientIfUnlocked()
+    if (isNativeEngineActive()) nativeEngineOrNull()?.restoreAttachedPlayerView()
     updateVolume()
     resumePlaybackAfterScreenUnlockIfNeeded()
     if (!screenUnlockPlaybackController.hasPendingResume()) wasPlayingBeforePause = false
@@ -7637,6 +7792,22 @@ class PlayerActivity :
 
   private fun finishAtEofIfRequested() {
     isAdvancingAtEof = false
+    val inMiniOrBackground =
+      isInBackgroundPlayback ||
+        miniPlayerHandoffRequested ||
+        !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    if (inMiniOrBackground) {
+      runCatching {
+        nativeEngineOrNull()?.restoreAttachedPlayerView()
+        nativeEngineOrNull()?.stop()
+      }
+      MediaPlaybackService.setNativeRendererOwnership(false)
+      runCatching { stopService(Intent(this, MediaPlaybackService::class.java)) }
+      miniPlayerHandoffRequested = false
+      isInBackgroundPlayback = false
+      if (!isFinishing && !isDestroyed) finish()
+      return
+    }
     if (playerPreferences.closeAfterReachingEndOfVideo.get()) {
       finishAndRemoveTask()
     }
@@ -7793,6 +7964,9 @@ class PlayerActivity :
         eofAdvanceJob = null
         isAdvancingAtEof = false
         isReady = true
+        if (pendingStartMinimizedAudio) {
+          runOnUiThread { maybeCompleteStartMinimizedAudio() }
+        }
         if (playWhenFileLoaded) {
           playWhenFileLoaded = false
         }
@@ -9420,6 +9594,8 @@ class PlayerActivity :
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    updatePendingStartMinimized(intent)
+    applyStartMinimizedWindowVisibility(pendingStartMinimizedAudio)
     requestAudioOpenFromMini(intent)
     m3uPreflightJob?.cancel()
     preflightM3uParse = null
@@ -10739,7 +10915,7 @@ class PlayerActivity :
     }
     val orientationPref = playerPreferences.orientation.get()
 
-    requestedOrientation =
+    val targetOrientation =
       when (orientationPref) {
         PlayerOrientation.Free -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
         PlayerOrientation.Video -> {
@@ -10747,9 +10923,9 @@ class PlayerActivity :
           val aspect = runCatching { player.getVideoOutAspect() }.getOrNull()
           Log.d(TAG, "setOrientation - Video mode: aspect=$aspect")
           if (aspect == null || aspect <= 0.0) {
-            // Aspect not available yet - wait for video-params/aspect update
-            Log.d(TAG, "setOrientation - Aspect not available, defaulting to landscape")
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // Aspect not available yet - keep current orientation until video-params/aspect arrives
+            Log.d(TAG, "setOrientation - Aspect not available, waiting without rotating")
+            return
           } else {
             // Aspect available - set correct orientation now
             val orientation =
@@ -10770,6 +10946,7 @@ class PlayerActivity :
         PlayerOrientation.ReverseLandscape -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
         PlayerOrientation.SensorLandscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       }
+    if (requestedOrientation != targetOrientation) requestedOrientation = targetOrientation
   }
 
   internal fun hasManualOrientationOverride(): Boolean = manualOrientationOverride
@@ -11435,7 +11612,8 @@ class PlayerActivity :
     val phase = PlaybackSession.state.value.phase
     val mpvSessionReady = !isNativeEngineActive() &&
       (phase == PlaybackPhase.READY || phase == PlaybackPhase.BACKGROUND)
-    return isReady || mpvSessionReady || nativeEngineOrNull()?.snapshot?.value?.isReady == true
+    val audioQueued = isCurrentPlaybackAudio() && PlaybackSession.queue.value.currentItem != null
+    return isReady || mpvSessionReady || audioQueued || nativeEngineOrNull()?.snapshot?.value?.isReady == true
   }
 
   private fun startBackgroundPlaybackInternal(bindToActivity: Boolean): Boolean {
@@ -11697,19 +11875,23 @@ class PlayerActivity :
     pendingBackNavigationBackgroundTransition = false
     disableVideoForBackground()
     if (isNativeEngineActive()) {
-      // Native Media3 engine is owned by PlayerActivity; bring MainActivity to the front instead
-      // of destroying PlayerActivity so browser navigation & mini-player stay accessible while
-      // Native playback and MediaSession controls remain live.
-      if (isTaskRoot) {
-        moveTaskToBack(true)
-      } else {
-        startActivity(
-          Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-          },
-        )
-      }
+      MediaPlaybackService.publishNativePlaybackUpdate(buildNativeMediaControlState())
+      // Native Media3 engine is owned by PlayerActivity; always bring MainActivity to the front
+      // instead of destroying PlayerActivity or backgrounding the task so the explorer and
+      // mini-player stay accessible while Native playback and MediaSession controls remain live.
+      startActivity(
+        Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        },
+      )
       return
+    }
+    if (isTaskRoot) {
+      startActivity(
+        Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
+          addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        },
+      )
     }
     isUserFinishing = true
     finish()
@@ -11741,6 +11923,7 @@ class PlayerActivity :
         setActivityMediaSessionActive(true)
         if (failedBackgroundHandoff) {
           Toast.makeText(this@PlayerActivity, R.string.toast_playback_load_failed, Toast.LENGTH_LONG).show()
+          applyStartMinimizedWindowVisibility(false)
           abortLandedAudioMinimize()
         }
         endBackgroundPlayback()
@@ -13237,6 +13420,7 @@ class PlayerActivity :
     const val TAG = "Mpv∞"
 
     const val EXTRA_PREPARED_PLAYBACK_QUEUE = "prepared_playback_queue"
+    const val EXTRA_START_MINIMIZED = "start_minimized"
     const val EXTRA_PREPARED_PLAYBACK_TOKEN = "prepared_playback_token"
     const val EXTRA_VIDEO_WIDTH = "video_width"
     const val EXTRA_VIDEO_HEIGHT = "video_height"

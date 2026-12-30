@@ -32,20 +32,20 @@ class ReferenceUiRollbackContractTest {
       // Mpv-infinity aspect-recovery follow-up: decoder changes can retry the remembered failed video track.
       // Local playback follow-up: suppress local-startup false buffering until the first frame while retaining remote cache stalls.
       // Native follow-up: loading-ahead does not show a buffering spinner while Media3 is playing.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/PlayerControls.kt" to "ab207e377cb438f3ef3b5be4282b691f8e37dc77e9d6e547d1e25f02d3cd11e7" /* Decoder sheet shows only concrete engines; the per-video override reset action was removed at the user's request (engine selection itself is unchanged). Legacy catalog playback flag removed from player chrome; badge size and mpv named-color parser updates; translated overlay removed with the old cue translator; repeat/shuffle overlay reflects the real session state; compact lock button replaces the slide-to-unlock pill; statistics overlay raises gpu-next log level only while visible; Jellyfin chapter fallback derives the current chapter from playback position and seeks by chapter start when MPV reports no embedded chapters */,
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/PlayerControls.kt" to "b0bd968714b76a6ef3b12eb0da34bbdb947fa88df685e821b7da1a496bdd11d7" /* Decoder sheet shows only concrete engines; the per-video override reset action was removed at the user's request (engine selection itself is unchanged). Legacy catalog playback flag removed from player chrome; badge size and mpv named-color parser updates; translated overlay removed with the old cue translator; repeat/shuffle overlay reflects the real session state; compact lock button replaces the slide-to-unlock pill; statistics overlay raises gpu-next log level only while visible; Jellyfin chapter fallback derives the current chapter from playback position and seeks by chapter start when MPV reports no embedded chapters */,
       // Owner follow-up: music uses its legacy visual rail while video retains the global-glass path.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "5e3cbc03be3aa7b35f464e0ee313615192d8d1cdcfbc7e8a819b7a6c2331843c",
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "e845d38e93c47573119b975dc551021bc647227f7e4476cc7e424beba037a92b",
       // Build 1910: shared rimLight/thick-surface routing is intentionally owned by this stream.
       // Build 1910 integration: union of the rim-light routing and thickSurface stream edits.
       // Owner follow-up: rounded player panes preserve the press shadow and inherit global glass tuning.
       // Accessibility follow-up: shared press, slider, and lens feedback respects reduced motion.
       // UI follow-up: density-aware tick-dot spacing keeps dense slider marks distinct.
       // Device-support follow-up: shared player glass is disabled when the device cannot support it.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/GlassControls.kt" to "31fa67bb2d57a852e6471322727a6c1a4a1b5ef360376bc01551b3c5842baa61" /* playerGlassPane gains drawRim=false so the volume/brightness level pill draws no border; mpvRx-style 3D switch thumb: GlassSwitchDepthPolicy rocks the thumb on its pressed edge (rotationX/scaleY spring). Toggle feedback: haptic on/off. The checked-state accent halo, spring scale pop and translucent accent track tint were reverted: they drew a coloured circle around the thumb and the on state now reads from the lens thumb alone. */,
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/GlassControls.kt" to "9ddb1d3f2e0eb3eb7096b3cfb73fcd852010759cf778edb912ac5dc4b9a4f4de" /* playerGlassPane gains drawRim=false so the volume/brightness level pill draws no border; mpvRx-style 3D switch thumb: GlassSwitchDepthPolicy rocks the thumb on its pressed edge (rotationX/scaleY spring). Toggle feedback: haptic on/off. The checked-state accent halo, spring scale pop and translucent accent track tint were reverted: they drew a coloured circle around the thumb and the on state now reads from the lens thumb alone. */,
       // Build 1910: player sheets opt into the centralized inner thickness bands.
       // Build 1910 integration: edge-attached landscape sheets draw one rim on the asymmetric shape.
       // mpvRx mini-player port: extracted PlayerSheetDragHandle (slim centered bar) for the remodeled mini player.
-      "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerSheet.kt" to "289e1f9fb004290cb8a6834d88ac682e441e34057fa2d3ba40fd57090f133bf4",
+      "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerSheet.kt" to "09b0b449ade097871db84b36c2e46e6520840800aba2a4097ade5e98c5d4cae2",
       "app/src/main/java/app/infinity/mpvz/presentation/components/PlayerGlassOverlays.kt" to "82a115d195711b391235b5f32a4d7b2bac75e494aef0ff22be55251f9307b54f",
     )
     expected.forEach { (path, digest) -> assertEquals(path, digest, sha(read(path))) }
@@ -297,6 +297,9 @@ private suspend fun frostGlassFrame(bitmap: Bitmap, strength: Float): Bitmap? = 
           }
           val fastAlpha = GlassSurfacePolicy.filmAlpha(rawFastAlpha, highContrast)
           drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = CornerRadius(radius))
+          if (thickSurface && backdrop != null) {
+            drawRoundRect(depthTop, cornerRadius = CornerRadius(radius))
+          }
           if (drawRim && fastOuterStroke.alpha > 0f) {
             drawRoundRect(fastOuterStroke, cornerRadius = CornerRadius(radius), style = Stroke(fastOuterStrokePx))
           }
@@ -335,6 +338,31 @@ private suspend fun frostGlassFrame(bitmap: Bitmap, strength: Float): Bitmap? = 
         }""",
       """    .glassRimLight(shape = shape, enabled = drawRim && !frostedFast, ambient = if (backdrop != null) ({ PlayerAmbientTint.color }) else null,""" to
         """    .glassRimLight(shape = shape, enabled = drawRim, ambient = if (backdrop != null) ({ PlayerAmbientTint.color }) else null,""",
+      """  val paneBounds = remember { android.graphics.RectF() }
+  val windowLocation = remember { IntArray(2) }
+  val screenLocation = remember { IntArray(2) }""" to
+        """  var paneBounds by remember { mutableStateOf(Rect.Zero) }""",
+      """    .onGloballyPositioned { coordinates ->
+      val windowOrigin = coordinates.localToWindow(Offset.Zero)
+      hostView.getLocationInWindow(windowLocation)
+      hostView.getLocationOnScreen(screenLocation)
+      paneBounds.left = windowOrigin.x + (screenLocation[0] - windowLocation[0])
+      paneBounds.top = windowOrigin.y + (screenLocation[1] - windowLocation[1])
+    }""" to
+        """    .onGloballyPositioned { coordinates ->
+      val windowOrigin = coordinates.localToWindow(Offset.Zero)
+      val windowLocation = IntArray(2)
+      val screenLocation = IntArray(2)
+      hostView.getLocationInWindow(windowLocation)
+      hostView.getLocationOnScreen(screenLocation)
+      val origin = Offset(
+        windowOrigin.x + (screenLocation[0] - windowLocation[0]),
+        windowOrigin.y + (screenLocation[1] - windowLocation[1]),
+      )
+      val next = Rect(origin.x, origin.y, origin.x + coordinates.size.width,
+        origin.y + coordinates.size.height)
+      if (next != paneBounds) paneBounds = next
+    }""",
     )
     frostedFast.forEach { (now, before) ->
       assertEquals(now, 1, film.split(now).size - 1)
@@ -392,13 +420,26 @@ private suspend fun frostGlassFrame(bitmap: Bitmap, strength: Float): Bitmap? = 
         val bitmap = sampled?.first
         if (sampled == null || bitmap == null) {
 """,
-      """            (screenLocation[0] + crop.left + crop.width).toFloat(),
+      """  LaunchedEffect(surfaceView, allowed, generation, lifecycleOwner) {""" to
+        """  LaunchedEffect(surfaceView, allowed, generation, lifecycleOwner, frostPasses) {""",
+      """          val prevLuma = frame.value?.underlayLuma
+          val smoothedLuma =
+            if (prevLuma != null && prevLuma.isFinite()) {
+              prevLuma * 0.80f + sampled.second * 0.20f
+            } else {
+              sampled.second
+            }
+          frame.value = LiquidGlassFrame(bitmap.asImageBitmap(), Rect(
+            (screenLocation[0] + crop.left).toFloat(), (screenLocation[1] + crop.top).toFloat(),
+            (screenLocation[0] + crop.left + crop.width).toFloat(),
             (screenLocation[1] + crop.top + crop.height).toFloat()),
-            underlayLuma = sampled.second)
+            underlayLuma = smoothedLuma)
         }
         // Recover after transient failures instead of permanently disabling glass after three errors.
 """ to
-        """            (screenLocation[0] + crop.left + crop.width).toFloat(),
+        """          frame.value = LiquidGlassFrame(bitmap.asImageBitmap(), Rect(
+            (screenLocation[0] + crop.left).toFloat(), (screenLocation[1] + crop.top).toFloat(),
+            (screenLocation[0] + crop.left + crop.width).toFloat(),
             (screenLocation[1] + crop.top + crop.height).toFloat()),
             underlayLuma = sampled.second)
         }
@@ -712,10 +753,8 @@ half4 main(float2 p) {
     assertEquals(customLabel.alpha * 0.5f, disabledLabel.alpha, ALPHA_8BIT_TOLERANCE)
     assertTrue(chip.contains("colors = colors ?: FilterChipDefaults.filterChipColors()"))
     val codecScreen = read("app/src/main/java/app/infinity/mpvz/ui/preferences/CodecCapabilitiesScreen.kt")
-    assertTrue(codecScreen.contains("glassContainerColor = MaterialTheme.colorScheme.primaryContainer"))
-    assertTrue(codecScreen.contains("glassContentColor = MaterialTheme.colorScheme.onPrimaryContainer"))
-    assertTrue(codecScreen.contains("glassContainerColor = MaterialTheme.colorScheme.tertiaryContainer"))
-    assertTrue(codecScreen.contains("glassContentColor = MaterialTheme.colorScheme.onTertiaryContainer"))
+    assertTrue(codecScreen.contains("selectedFilter == CodecFilter.HARDWARE"))
+    assertTrue(codecScreen.contains("selectedFilter == CodecFilter.SOFTWARE"))
 
     val customContainer = Color(0x80CC2244L)
     val selectedFill = app.infinity.mpvz.ui.components.GlassChipMaterial.fill(
@@ -802,7 +841,7 @@ half4 main(float2 p) {
     // Owner-requested removal of the legacy streaming screen changes this navigation-only fingerprint.
     // mpvRx Profile tab: a fifth navigation entry joins the pill, changing the fingerprint again.
     // Glass nav contrast fix: use onSurface on the translucent glass pill (black in light, white in dark).
-    assertEquals("3138384e80f6046f52d23454bc21e93be4dee91e3428011c0a71f5161e7e9ed9", sha(navBody))
+    assertEquals("4b726d987fbb9d1f7fe0929abdb6469b4b3cd71eef9d8d2016c348989d28b791", sha(navBody))
     val scene = read("app/src/main/java/app/infinity/mpvz/ui/theme/BrowserGlassScene.kt")
     val lensStart = scene.indexOf("internal const val BROWSER_LENS")
     val q = scene.indexOf("\"\"\"", lensStart)

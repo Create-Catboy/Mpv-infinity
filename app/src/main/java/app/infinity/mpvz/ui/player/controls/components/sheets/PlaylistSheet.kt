@@ -677,6 +677,18 @@ fun PlaylistTrackListItem(
       horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.small),
     ) {
       // Thumbnail with simple background, episode number, and progress
+      Text(
+        text = "${item.index + 1}",
+        style =
+          MaterialTheme.typography.labelMedium.copy(
+            fontWeight = if (item.isPlaying) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 13.sp,
+          ),
+        color = if (item.isPlaying) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.width(24.dp),
+      )
+
       Box(
         modifier =
           Modifier
@@ -705,28 +717,6 @@ fun PlaylistTrackListItem(
                 .stringResource(app.infinity.mpvz.R.string.ui_thumbnail),
             modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop,
-          )
-        }
-
-        // Video number badge in top-left with better visibility
-        Box(
-          modifier =
-            Modifier
-              .align(Alignment.TopStart)
-              .padding(6.dp)
-              .background(
-                color = Color.Black.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(6.dp),
-              ).padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-          Text(
-            text = "${item.index + 1}",
-            style =
-              MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-              ),
-            color = Color.White,
           )
         }
       }
@@ -928,28 +918,6 @@ fun PlaylistTrackGridItem(
                 .stringResource(app.infinity.mpvz.R.string.ui_thumbnail),
             modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop,
-          )
-        }
-
-        // Video number badge in top-left
-        Box(
-          modifier =
-            Modifier
-              .align(Alignment.TopStart)
-              .padding(6.dp)
-              .background(
-                color = Color.Black.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(6.dp),
-              ).padding(horizontal = 8.dp, vertical = 4.dp),
-        ) {
-          Text(
-            text = "${item.index + 1}",
-            style =
-              MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-              ),
-            color = Color.White,
           )
         }
 
