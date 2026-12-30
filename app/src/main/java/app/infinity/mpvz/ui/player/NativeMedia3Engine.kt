@@ -1067,6 +1067,28 @@ class NativeMedia3Engine internal constructor(
     startTimelineUpdates()
   }
 
+  /** Rebinds the live PlayerView surface after background SurfaceView destruction. */
+  fun rebindVideoSurfaceAfterBackground() {
+    val view = attachedView ?: return
+    if (isReleased) return
+    val surfaceView = view.videoSurfaceView as? SurfaceView ?: return
+    if (!surfaceView.isAttachedToWindow || !surfaceView.holder.surface.isValid) return
+    runCatching {
+      player.clearVideoSurfaceView(surfaceView)
+      player.setVideoSurfaceView(surfaceView)
+      if (view.player !== player) view.player = player
+      if (player.currentMediaItem != null &&
+        (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+      ) {
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        player.seekTo(pos)
+      }
+      applyVideoViewport(view)
+      applyVideoScale()
+      configureSubtitleView()
+    }
+  }
+
   /** Re-measure the Media3 surface after the host activity changes orientation. */
   fun refreshAfterConfigurationChange() {
     val view = attachedView ?: return

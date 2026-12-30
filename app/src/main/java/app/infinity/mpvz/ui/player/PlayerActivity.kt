@@ -3260,7 +3260,7 @@ class PlayerActivity :
           enabled = glass,
           visible = !isInPictureInPictureMode && (controls || glassDrawerVisible || sheet != Sheets.None || panel != Panels.None || volumeSliderShown || brightnessSliderShown),
           audioOnly = audioOnly || hasPreclassifiedMusicLaunch(),
-          hdr = hdr,
+          hdr = false,
           generation = Triple(glassMediaGeneration, state.generation, state.currentItem?.stableId),
           isReady = {
             if (nativeActive) nativeFrame
@@ -3374,9 +3374,8 @@ class PlayerActivity :
           playbackReady &&
           !active &&
           !revealsAmbientBackdrop
-      // Skip PixelCopy ambient capture on HDR surfaces so SurfaceFlinger/HWC keeps the video on
-      // the zero-copy hardware HDR overlay plane instead of falling back to SDR GPU composition.
-      val captureActive = !ambientHdrActive && (active || revealsAmbientBackdrop || tintOnlyCapture)
+      // Keep ambient backdrop and glass tint active across both SDR and HDR playback in any orientation.
+      val captureActive = active || revealsAmbientBackdrop || tintOnlyCapture
       val ambientSurface = if (nativeActive) {
         binding.media3Player.videoSurfaceView as? android.view.SurfaceView
       } else {
@@ -5492,13 +5491,17 @@ class PlayerActivity :
           onNativeVideoSurfaceAvailable()
         }
 
-        override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = Unit
+        override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+          if (isNativeEngineActive()) nativeSurfaceLostInBackground = true
+        }
       }
     nativeVideoSurfaceCallbackView = surfaceView
     nativeVideoSurfaceCallback = callback
     surfaceView.holder.addCallback(callback)
     if (surfaceView.holder.surface.isValid) onNativeVideoSurfaceAvailable()
   }
+
+  private var nativeSurfaceLostInBackground = false
 
   private fun isNativeVideoSurfaceReady(): Boolean {
     val surfaceView = binding.media3Player.videoSurfaceView as? android.view.SurfaceView ?: return false
@@ -5512,7 +5515,12 @@ class PlayerActivity :
     val surfaceView = nativeVideoSurfaceCallbackView ?: return
     surfaceView.post {
       if (!ownsPlaybackSession() || !isNativeEngineActive() || !isNativeVideoSurfaceReady()) return@post
-      nativeEngineOrNull()?.refreshAfterConfigurationChange()
+      if (nativeSurfaceLostInBackground && !pendingRendererRebuildAfterBackground) {
+        nativeSurfaceLostInBackground = false
+        nativeEngineOrNull()?.rebindVideoSurfaceAfterBackground()
+      } else {
+        nativeEngineOrNull()?.refreshAfterConfigurationChange()
+      }
       if (!pendingRendererRebuildAfterBackground) return@post
       pendingRendererRebuildAfterBackground = false
       rebuildRendererAfterLongBackground()
@@ -6904,7 +6912,12 @@ class PlayerActivity :
       }
       setNativeVideoSurfaceVisible(true)
       nativeEngineOrNull()?.let { engine ->
-        engine.refreshAfterConfigurationChange()
+        if (nativeSurfaceLostInBackground && isNativeVideoSurfaceReady()) {
+          nativeSurfaceLostInBackground = false
+          engine.rebindVideoSurfaceAfterBackground()
+        } else {
+          engine.refreshAfterConfigurationChange()
+        }
         val player = engine.currentPlayer
         if (shouldAutoResumePlayback &&
           player.currentMediaItem != null &&
