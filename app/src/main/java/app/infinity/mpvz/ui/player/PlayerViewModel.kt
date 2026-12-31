@@ -8543,37 +8543,7 @@ class PlayerViewModel(
     }.onFailure { e ->
       Log.e(TAG, "Error applying HDR screen output: mode=$mode, pipelineReady=$pipelineReady", e)
     }
-    val previousMode = _lastAppliedHdrMode
     _lastAppliedHdrMode = mode
-    if (previousMode != mode) {
-      runCatching {
-        if (mode != HdrScreenMode.OFF) {
-          if (previousMode == null || previousMode == HdrScreenMode.OFF) {
-            _brightnessBeforeHdr = currentBrightness.value
-            val currentWindowBrightness = hostOrNull?.hostWindow?.attributes?.screenBrightness
-            _wasSystemBrightnessBeforeHdr =
-              currentWindowBrightness == null ||
-                currentWindowBrightness == WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-          }
-          currentBrightness.value = 1f
-          hostOrNull?.hostWindow?.let { window ->
-            window.attributes = window.attributes.apply { screenBrightness = 1f }
-          }
-        } else if (previousMode != null) {
-          val savedBrightness = _brightnessBeforeHdr
-          val restoreSystem = _wasSystemBrightnessBeforeHdr
-          _brightnessBeforeHdr = null
-          _wasSystemBrightnessBeforeHdr = false
-          if (restoreSystem && (savedBrightness == null || savedBrightness >= 0f)) {
-            resetBrightnessToSystem()
-          } else if (savedBrightness != null) {
-            changeBrightnessTo(savedBrightness)
-          } else {
-            resetBrightnessToSystem()
-          }
-        }
-      }
-    }
   }
 
   /** Re-applies the current HDR mode to a newly loaded video. */

@@ -380,7 +380,16 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
         if (video.width > 0) putExtra(PlayerActivity.EXTRA_VIDEO_WIDTH, video.width)
         if (video.height > 0) putExtra(PlayerActivity.EXTRA_VIDEO_HEIGHT, video.height)
       }
-    context.startActivity(intent)
+    if (video.isAudio || mediaType == MediaLibraryType.Audio) {
+      val options = android.app.ActivityOptions.makeCustomAnimation(
+        context,
+        app.infinity.mpvz.R.anim.slide_in_up,
+        0,
+      ).toBundle()
+      context.startActivity(intent, options)
+    } else {
+      context.startActivity(intent)
+    }
   }
 
   BackHandler(enabled = selectionManager.isInSelectionMode || isSearching || (isFabExpanded.value && !quickPlayFabDirect)) {

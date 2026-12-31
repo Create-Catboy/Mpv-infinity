@@ -534,6 +534,7 @@ class NativeMedia3Engine internal constructor(
   )
   private val timelineRunnable = object : Runnable {
     override fun run() {
+      if (isReleased) return
       // Keep the subtitle clock alive while paused, buffering, and immediately
       // after a seek. MPV renders from its current clock in all of these states.
       if (player.currentMediaItem == null) return
@@ -1091,6 +1092,7 @@ class NativeMedia3Engine internal constructor(
 
   /** Re-measure the Media3 surface after the host activity changes orientation. */
   fun refreshAfterConfigurationChange() {
+    if (isReleased) return
     val view = attachedView ?: return
     view.post {
       if (attachedView !== view) return@post
@@ -2659,6 +2661,7 @@ class NativeMedia3Engine internal constructor(
       "uri=${player.currentMediaItem?.localConfiguration?.uri}"
 
   fun stop() {
+    if (isReleased) return
     cancelChapterScan()
     clearLoop()
     loopHandler.removeCallbacks(timelineRunnable)
@@ -3044,6 +3047,7 @@ class NativeMedia3Engine internal constructor(
     }
 
   private fun startTimelineUpdates() {
+    if (isReleased) return
     loopHandler.removeCallbacks(timelineRunnable)
     if (player.currentMediaItem != null) loopHandler.post(timelineRunnable)
   }

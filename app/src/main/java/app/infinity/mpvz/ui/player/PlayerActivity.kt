@@ -3117,6 +3117,12 @@ class PlayerActivity :
 
     isUserFinishing = true
     finish()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+    } else {
+      @Suppress("DEPRECATION")
+      overridePendingTransition(0, 0)
+    }
   }
 
   fun selectEngineForCurrentVideo(engine: PlaybackEngineMode) {
@@ -3386,7 +3392,7 @@ class PlayerActivity :
           surfaceView = surface,
           active = captureActive,
           playbackGeneration = ambientPlaybackKey,
-          hdrScreenMode = if (nativeActive) HdrScreenMode.OFF else hdrScreenMode,
+          hdrScreenMode = HdrScreenMode.OFF,
           orientation = orientation,
           isSurfaceReadyProvider = {
             if (nativeActive) {
@@ -3508,6 +3514,10 @@ class PlayerActivity :
     val nativeActive = isNativeEngineActive()
     val videoView = if (nativeActive) binding.media3Player else binding.player
     if (!isVideoAmbientPresentationActive || videoView.visibility != View.VISIBLE) return
+    if (nativeActive) {
+      restoreFullSizePlayerBounds()
+      return
+    }
     if (viewModel.videoZoom.value > 0.001f) {
       restoreFullSizePlayerBounds()
       return
@@ -9607,6 +9617,11 @@ class PlayerActivity :
    */
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    if (isFinishing || isDestroyed) return
+    backgroundHandoffJob?.cancel()
+    backgroundHandoffJob = null
+    pendingBackNavigationBackgroundTransition = false
+    miniPlayerHandoffRequested = false
     updatePendingStartMinimized(intent)
     applyStartMinimizedWindowVisibility(pendingStartMinimizedAudio)
     requestAudioOpenFromMini(intent)
