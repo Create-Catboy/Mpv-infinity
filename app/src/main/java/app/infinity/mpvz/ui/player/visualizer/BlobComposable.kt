@@ -94,50 +94,16 @@ private fun <T> VisualizerOverlay(
   features: AudioFeatures,
   factory: (android.content.Context, AudioFeatures, VisualizerPalette) -> T,
 ) where T : VisualizerTextureView, T : PaletteConsumer {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val realAnalyzerActive = remember(features) { AtomicBoolean(false) }
-  var hasRecordPermission by remember {
-    mutableStateOf(
-      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED,
-    )
-  }
-  val recordPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      hasRecordPermission = granted
-    }
-
   LaunchedEffect(volumeScale) {
     features.volumeScale = volumeScale
   }
-  LaunchedEffect(hasRecordPermission) {
-    if (!hasRecordPermission) recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-  }
 
-  // The overlay itself is only composed while a visualizer is visible. Keep Android's audio
-  // capture pipeline scoped to this lifecycle so album-art-only playback does not hold a Visualizer
-  // effect, poll capture freshness, or repeatedly retry the audio session in the background.
-  // A modal sheet covers the renderer, so suspend capture there too and let the UI consume zero
-  // analyzer work until the visualizer is visible again.
-  DisposableEffect(hasRecordPermission, features, isSheetOpen) {
-    val analyzer = if (hasRecordPermission && !isSheetOpen) AudioSpectrumAnalyzer(features) else null
-    val job =
-      scope.launch(Dispatchers.Default) {
-        while (isActive && analyzer != null) {
-          val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
-          if (!realAnalyzerActive.get() || !captureFresh) {
-            realAnalyzerActive.set(analyzer.start(0).isSuccess)
-          }
-          delay(if (realAnalyzerActive.get()) 1_500L else 400L)
-        }
-      }
-    onDispose {
-      job.cancel()
-      realAnalyzerActive.set(false)
-      analyzer?.stop(resetFeatures = false)
-    }
-  }
+  // Share a single AudioSpectrumAnalyzer per AudioFeatures instance so Blob/Galaxy/Particle and
+  // the seekbar waves never spawn competing Android Visualizer instances on the same session.
+  SharedAudioSpectrumCaptureEffect(
+    features = features,
+    enabled = !isSheetOpen,
+  )
 
   AndroidView(
     factory = { ctx ->
@@ -204,4 +170,156 @@ internal fun rememberAudioVisualizerFeatures(
     onDispose { job.cancel() }
   }
   return features
+}
+
+private class SharedCaptureHandle(
+  val analyzer: AudioSpectrumAnalyzer,
+  var refCount: Int = 0,
+  var job: kotlinx.coroutines.Job? = null,
+  @Volatile var isPlaying: Boolean = true,
+  @Volatile var preferredSessionIdProvider: () -> Int = { 0 },
+)
+
+private object SharedAudioSpectrumCaptureRegistry {
+  private val lock = Any()
+  private val handles = java.util.IdentityHashMap<AudioFeatures, SharedCaptureHandle>()
+  private val scope = kotlinx.coroutines.CoroutineScope(
+    kotlinx.coroutines.SupervisorJob() + Dispatchers.Default,
+  )
+
+  fun acquire(
+    features: AudioFeatures,
+    preferredSessionIdProvider: () -> Int,
+    isPlaying: Boolean,
+  ) {
+    synchronized(lock) {
+      val handle = handles.getOrPut(features) {
+        SharedCaptureHandle(AudioSpectrumAnalyzer(features))
+      }
+      handle.preferredSessionIdProvider = preferredSessionIdProvider
+      handle.isPlaying = isPlaying
+      handle.refCount++
+      if (handle.job == null) {
+        handle.job = scope.launch {
+          var boundSessionId = -1
+          var lastPreferredSessionId = -1
+          var silentPolls = 0
+          var startedOnce = false
+          while (isActive) {
+            val preferredSessionId = runCatching { handle.preferredSessionIdProvider() }.getOrDefault(0)
+            val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
+            val currentPeak = maxOf(features.energy, features.subBass, features.bass, features.mid, features.treble)
+            if (handle.isPlaying && captureFresh && currentPeak <= 0.006f) {
+              silentPolls++
+            } else {
+              silentPolls = 0
+            }
+            val preferredChanged = preferredSessionId != lastPreferredSessionId
+            val shouldFailover = silentPolls >= 2 && preferredSessionId > 0
+            if (!startedOnce || !captureFresh || preferredChanged || shouldFailover) {
+              lastPreferredSessionId = preferredSessionId
+              val targetSessionId = when {
+                shouldFailover -> if (boundSessionId == preferredSessionId) 0 else preferredSessionId
+                preferredSessionId > 0 -> preferredSessionId
+                else -> 0
+              }
+              val ok = if (targetSessionId > 0) {
+                if (handle.analyzer.start(targetSessionId).isSuccess) {
+                  boundSessionId = targetSessionId
+                  true
+                } else if (handle.analyzer.start(0).isSuccess) {
+                  boundSessionId = 0
+                  true
+                } else {
+                  false
+                }
+              } else {
+                if (handle.analyzer.start(0).isSuccess) {
+                  boundSessionId = 0
+                  true
+                } else {
+                  false
+                }
+              }
+              if (ok) startedOnce = true
+              if (shouldFailover) silentPolls = 0
+            }
+            delay(if (startedOnce) 750L else 400L)
+          }
+        }
+      }
+    }
+  }
+
+  fun updatePlaying(features: AudioFeatures, isPlaying: Boolean) {
+    synchronized(lock) {
+      handles[features]?.isPlaying = isPlaying
+    }
+  }
+
+  fun release(features: AudioFeatures) {
+    val analyzerToStop: AudioSpectrumAnalyzer?
+    synchronized(lock) {
+      val handle = handles[features] ?: return
+      handle.refCount = (handle.refCount - 1).coerceAtLeast(0)
+      if (handle.refCount == 0) {
+        handles.remove(features)
+        handle.job?.cancel()
+        handle.job = null
+        analyzerToStop = handle.analyzer
+      } else {
+        analyzerToStop = null
+      }
+    }
+    analyzerToStop?.stop(resetFeatures = false)
+  }
+}
+
+/** Single-owner reference-counted Visualizer capture shared across all overlays using [features]. */
+@Composable
+internal fun SharedAudioSpectrumCaptureEffect(
+  features: AudioFeatures,
+  enabled: Boolean,
+  isPlaying: Boolean = true,
+  requestPermission: Boolean = true,
+) {
+  val context = LocalContext.current
+  var hasRecordPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED,
+    )
+  }
+  val recordPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      hasRecordPermission = granted
+    }
+
+  LaunchedEffect(enabled, hasRecordPermission, requestPermission) {
+    if (enabled && requestPermission && !hasRecordPermission) {
+      recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+  }
+
+  LaunchedEffect(features, isPlaying) {
+    SharedAudioSpectrumCaptureRegistry.updatePlaying(features, isPlaying)
+  }
+
+  DisposableEffect(enabled, hasRecordPermission, features) {
+    val active = enabled && hasRecordPermission
+    if (active) {
+      SharedAudioSpectrumCaptureRegistry.acquire(
+        features = features,
+        preferredSessionIdProvider = {
+          (context as? app.infinity.mpvz.ui.player.PlayerActivity)?.nativeAudioSessionId() ?: 0
+        },
+        isPlaying = isPlaying,
+      )
+    }
+    onDispose {
+      if (active) {
+        SharedAudioSpectrumCaptureRegistry.release(features)
+      }
+    }
+  }
 }

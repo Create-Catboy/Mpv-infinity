@@ -108,88 +108,16 @@ internal fun WaveVisualizerOverlay(
   compact: Boolean = false,
   requestPermission: Boolean = true,
 ) {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val realAnalyzerActive = remember(features) { AtomicBoolean(false) }
-  var hasRecordPermission by remember {
-    mutableStateOf(
-      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED,
-    )
-  }
-  val recordPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-      hasRecordPermission = granted
-    }
-
   LaunchedEffect(volumeScale) {
     features.volumeScale = volumeScale.coerceIn(0f, 1f)
   }
-  LaunchedEffect(hasRecordPermission, requestPermission) {
-    if (requestPermission && !hasRecordPermission) recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-  }
 
-  // Audio capture stays scoped to the visible visualizer so album-art-only playback
-  // never holds the Visualizer effect or polls capture freshness in the background.
-  // Dynamically tracks native vs. mpv audio session switches and fails over if a session returns all-zero frames.
-  DisposableEffect(hasRecordPermission, features, isSheetOpen, isPlaying) {
-    val analyzer = if (hasRecordPermission && !isSheetOpen) AudioSpectrumAnalyzer(features) else null
-    val job =
-      scope.launch(Dispatchers.Default) {
-        var boundSessionId = -1
-        var lastPreferredSessionId = -1
-        var silentPolls = 0
-        while (isActive && analyzer != null) {
-          val preferredSessionId =
-            (context as? app.infinity.mpvz.ui.player.PlayerActivity)?.nativeAudioSessionId() ?: 0
-          val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
-          val currentPeak = maxOf(features.energy, features.subBass, features.bass, features.mid, features.treble)
-          if (isPlaying && captureFresh && currentPeak <= 0.006f) {
-            silentPolls++
-          } else {
-            silentPolls = 0
-          }
-          val preferredChanged = preferredSessionId != lastPreferredSessionId
-          val shouldFailover = silentPolls >= 2 && preferredSessionId > 0
-          if (!captureFresh || preferredChanged || shouldFailover) {
-            lastPreferredSessionId = preferredSessionId
-            val targetSessionId = when {
-              shouldFailover -> if (boundSessionId == preferredSessionId) 0 else preferredSessionId
-              preferredSessionId > 0 -> preferredSessionId
-              else -> 0
-            }
-            val started = if (targetSessionId > 0) {
-              if (analyzer.start(targetSessionId).isSuccess) {
-                boundSessionId = targetSessionId
-                true
-              } else if (analyzer.start(0).isSuccess) {
-                boundSessionId = 0
-                true
-              } else {
-                false
-              }
-            } else {
-              if (analyzer.start(0).isSuccess) {
-                boundSessionId = 0
-                true
-              } else {
-                false
-              }
-            }
-            if (shouldFailover) silentPolls = 0
-            realAnalyzerActive.set(started)
-          } else {
-            realAnalyzerActive.set(true)
-          }
-          delay(if (realAnalyzerActive.get()) 750L else 400L)
-        }
-      }
-    onDispose {
-      job.cancel()
-      realAnalyzerActive.set(false)
-      analyzer?.stop(resetFeatures = false)
-    }
-  }
+  SharedAudioSpectrumCaptureEffect(
+    features = features,
+    enabled = !isSheetOpen,
+    isPlaying = isPlaying,
+    requestPermission = requestPermission,
+  )
 
   // Each ribbon owns a frequency-band envelope; system volume remains a separate live gain.
   var frameNanos by remember { mutableLongStateOf(0L) }

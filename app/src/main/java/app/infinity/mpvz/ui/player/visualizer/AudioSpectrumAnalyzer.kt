@@ -196,7 +196,7 @@ class AudioSpectrumAnalyzer(
     peakEnergyTracker = if (frameMaxMag > peakEnergyTracker) {
       peakEnergyTracker * 0.65f + frameMaxMag * 0.35f
     } else {
-      (peakEnergyTracker * 0.992f).coerceAtLeast(0.08f)
+      (peakEnergyTracker * 0.985f).coerceAtLeast(0.06f)
     }
     val agcScale = 1.0f / peakEnergyTracker
 
@@ -283,7 +283,7 @@ class VisualizerManager(
     val v = Visualizer(sessionId)
     try {
       v.captureSize = Visualizer.getCaptureSizeRange()[1]
-      v.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
+      v.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
       v.enabled = false
       v.setDataCaptureListener(
         object : Visualizer.OnDataCaptureListener {
