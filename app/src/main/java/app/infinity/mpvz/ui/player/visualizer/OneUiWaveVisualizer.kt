@@ -131,24 +131,57 @@ internal fun WaveVisualizerOverlay(
 
   // Audio capture stays scoped to the visible visualizer so album-art-only playback
   // never holds the Visualizer effect or polls capture freshness in the background.
-  val resolvedSessionId = (context as? app.infinity.mpvz.ui.player.PlayerActivity)?.nativeAudioSessionId() ?: 0
-  DisposableEffect(hasRecordPermission, features, isSheetOpen, resolvedSessionId) {
+  // Dynamically tracks native vs. mpv audio session switches and fails over if a session returns all-zero frames.
+  DisposableEffect(hasRecordPermission, features, isSheetOpen, isPlaying) {
     val analyzer = if (hasRecordPermission && !isSheetOpen) AudioSpectrumAnalyzer(features) else null
     val job =
       scope.launch(Dispatchers.Default) {
+        var boundSessionId = -1
+        var lastPreferredSessionId = -1
+        var silentPolls = 0
         while (isActive && analyzer != null) {
+          val preferredSessionId =
+            (context as? app.infinity.mpvz.ui.player.PlayerActivity)?.nativeAudioSessionId() ?: 0
           val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
-          if (!captureFresh) {
-            val started = if (resolvedSessionId > 0) {
-              analyzer.start(resolvedSessionId).isSuccess || analyzer.start(0).isSuccess
-            } else {
-              analyzer.start(0).isSuccess
+          val currentPeak = maxOf(features.energy, features.subBass, features.bass, features.mid, features.treble)
+          if (isPlaying && captureFresh && currentPeak <= 0.006f) {
+            silentPolls++
+          } else {
+            silentPolls = 0
+          }
+          val preferredChanged = preferredSessionId != lastPreferredSessionId
+          val shouldFailover = silentPolls >= 2 && preferredSessionId > 0
+          if (!captureFresh || preferredChanged || shouldFailover) {
+            lastPreferredSessionId = preferredSessionId
+            val targetSessionId = when {
+              shouldFailover -> if (boundSessionId == preferredSessionId) 0 else preferredSessionId
+              preferredSessionId > 0 -> preferredSessionId
+              else -> 0
             }
+            val started = if (targetSessionId > 0) {
+              if (analyzer.start(targetSessionId).isSuccess) {
+                boundSessionId = targetSessionId
+                true
+              } else if (analyzer.start(0).isSuccess) {
+                boundSessionId = 0
+                true
+              } else {
+                false
+              }
+            } else {
+              if (analyzer.start(0).isSuccess) {
+                boundSessionId = 0
+                true
+              } else {
+                false
+              }
+            }
+            if (shouldFailover) silentPolls = 0
             realAnalyzerActive.set(started)
           } else {
             realAnalyzerActive.set(true)
           }
-          delay(if (realAnalyzerActive.get()) 1_800L else 500L)
+          delay(if (realAnalyzerActive.get()) 750L else 400L)
         }
       }
     onDispose {
@@ -169,18 +202,16 @@ internal fun WaveVisualizerOverlay(
   var loudness by remember { mutableFloatStateOf(0f) }
   var outputVolume by remember { mutableFloatStateOf(volumeScale.coerceIn(0f, 1f)) }
   var beatPulse by remember { mutableFloatStateOf(0f) }
+  var liveSignalActive by remember { mutableStateOf(false) }
   LaunchedEffect(isPlaying, isSheetOpen) {
     if (!isPlaying || isSheetOpen) {
       beatPulse = 0f
+      liveSignalActive = false
       return@LaunchedEffect
     }
     var previous = 0L
     var beatWasActive = false
     var lastLiveSignalNanos = 0L
-    fun responsiveLevel(value: Float): Float {
-      val v = value.coerceIn(0f, 1f)
-      return if (v <= 0f) 0f else Math.pow(v.toDouble(), 0.62).toFloat()
-    }
 
     while (true) {
       withFrameNanos { now ->
@@ -188,51 +219,43 @@ internal fun WaveVisualizerOverlay(
         previous = now
         val rawPeak = maxOf(features.energy, features.subBass, features.bass, features.mid, features.treble)
         val hasFreshCapture = features.active && features.hasRecentCapture(1_500_000_000L)
-        if (hasFreshCapture && rawPeak > 0.015f) {
+        if (hasFreshCapture && rawPeak > 0.008f) {
           lastLiveSignalNanos = now
         }
-        val liveSignalFlowing = lastLiveSignalNanos != 0L && (now - lastLiveSignalNanos) < 550_000_000L
-        val t = now / 1_000_000_000f
+        val liveSignalFlowing = lastLiveSignalNanos != 0L && (now - lastLiveSignalNanos) < 600_000_000L
+        liveSignalActive = liveSignalFlowing
         val lowTarget = if (liveSignalFlowing) {
-          responsiveLevel(
-            features.subBass * 0.52f +
-              features.bass * 0.38f +
-              features.beat * 0.16f +
-              features.energy * 0.16f,
-          )
+          (features.subBass * 0.50f +
+            features.bass * 0.42f +
+            features.beat * 0.18f +
+            features.energy * 0.12f).coerceIn(0f, 1f)
         } else 0f
         val midTarget = if (liveSignalFlowing) {
-          responsiveLevel(
-            features.lowMid * 0.30f +
-              features.mid * 0.52f +
-              features.energy * 0.26f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.18f,
-          )
+          (features.lowMid * 0.28f +
+            features.mid * 0.54f +
+            features.energy * 0.18f +
+            features.spectralFlux.coerceIn(0f, 1f) * 0.16f).coerceIn(0f, 1f)
         } else 0f
         val highTarget = if (liveSignalFlowing) {
-          responsiveLevel(
-            features.highMid * 0.30f +
-              features.treble * 0.52f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.28f +
-              features.beat * 0.12f,
-          )
+          (features.highMid * 0.28f +
+            features.treble * 0.56f +
+            features.spectralFlux.coerceIn(0f, 1f) * 0.24f +
+            features.beat * 0.10f).coerceIn(0f, 1f)
         } else 0f
         val loudnessTarget = if (liveSignalFlowing) {
-          responsiveLevel(
-            features.energy * 0.55f +
-              features.subBass * 0.14f +
-              features.bass * 0.18f +
-              features.mid * 0.18f +
-              features.treble * 0.14f,
-          )
+          (features.energy * 0.52f +
+            features.subBass * 0.14f +
+            features.bass * 0.16f +
+            features.mid * 0.16f +
+            features.treble * 0.12f).coerceIn(0f, 1f)
         } else 0f
 
-        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 18f else 5.5f))
-        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 20f else 6.5f))
-        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 24f else 8.5f))
+        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 24f else 6.5f))
+        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 26f else 8.0f))
+        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 30f else 10.5f))
         loudness +=
           (loudnessTarget - loudness) *
-            min(1f, dt * (if (loudnessTarget > loudness) 18f else 5.5f))
+            min(1f, dt * (if (loudnessTarget > loudness) 22f else 6.5f))
         val volumeTarget = features.volumeScale.coerceIn(0f, 1f)
         outputVolume +=
           (volumeTarget - outputVolume) * min(1f, dt * 8f)
@@ -288,7 +311,9 @@ internal fun WaveVisualizerOverlay(
       return clamped * clamped * (3f - 2f * clamped)
     }
 
-    val liveAudioCapture = features.active && features.hasRecentCapture(1_500_000_000L)
+    val liveAudioCapture = liveSignalActive
+    val spectrumSnapshot = features.logSpectrum
+    val effectiveVolumeGain = if (outputVolume <= 0.001f) 0f else (0.35f + 0.65f * outputVolume)
 
     fun drawRibbon(
       path: Path,
@@ -299,18 +324,33 @@ internal fun WaveVisualizerOverlay(
       liftScale: Float,
       beatLift: Float,
       bandEnergy: Float,
+      bandBinStart: Int,
+      bandBinEnd: Int,
     ) {
       val availableLift = (trackTop - 1.dp.toPx()).coerceAtLeast(0f)
-      val dynamicGain = if (liveAudioCapture) {
-        (0.28f + bandEnergy.coerceIn(0f, 1f) * 1.45f) * liftScale
+      val responsiveLift = if (liveAudioCapture) {
+        val energyNormalized = bandEnergy.coerceIn(0f, 1f)
+        (baseLift * (0.28f + energyNormalized * 1.32f) + beatLift) * effectiveVolumeGain
       } else {
-        liftScale
+        baseLift * 0.24f * liftScale
       }
-      val lift = min((baseLift * dynamicGain + beatLift) * amplitudeFraction, availableLift)
+      val lift = min(responsiveLift * amplitudeFraction, availableLift)
       val joinInset = trackHalf.coerceAtLeast(1.dp.toPx())
       val ribbonStart = joinInset.coerceAtMost(waveEnd / 2f)
       val ribbonEnd = (waveEnd - joinInset).coerceAtLeast(ribbonStart)
-      if (ribbonEnd - ribbonStart <= 1f || lift <= 0.25f) return
+      val ribbonSpan = ribbonEnd - ribbonStart
+      if (ribbonSpan <= 1f || lift <= 0.25f) return
+
+      val binSpan = (bandBinEnd - bandBinStart).coerceAtLeast(1)
+      fun localSpectrumBoost(x: Float): Float {
+        if (!liveAudioCapture || spectrumSnapshot.size < 64) return 1f
+        val frac = ((x - ribbonStart) / ribbonSpan).coerceIn(0f, 1f)
+        val idx = (bandBinStart + (frac * binSpan).toInt()).coerceIn(0, 63)
+        val prevIdx = (idx - 1).coerceAtLeast(0)
+        val nextIdx = (idx + 1).coerceAtMost(63)
+        val smoothedBin = (spectrumSnapshot[prevIdx] + spectrumSnapshot[idx] * 2f + spectrumSnapshot[nextIdx]) * 0.25f
+        return 0.72f + smoothedBin.coerceIn(0f, 1f) * 0.56f
+      }
 
       fun ribbonTop(x: Float): Float {
         val edgeIn = smoothstep((x - ribbonStart) / (wavelength * 0.5f))
@@ -318,9 +358,9 @@ internal fun WaveVisualizerOverlay(
         val envelope = edgeIn * edgeOut
         val primaryWave = sin((x / wavelength) * twoPi - phase)
         val harmonicWave = sin((x / (wavelength * 0.47f)) * twoPi + phase * 1.45f)
-        val harmonicMix = if (liveAudioCapture) 0.14f + bandEnergy.coerceIn(0f, 1f) * 0.34f else 0.16f
-        val undulation = (0.46f + 0.42f * primaryWave + harmonicMix * harmonicWave).coerceIn(0.06f, 1.15f)
-        return trackTop - lift * undulation * envelope
+        val harmonicMix = if (liveAudioCapture) 0.16f + bandEnergy.coerceIn(0f, 1f) * 0.36f else 0.14f
+        val undulation = ((0.44f + 0.44f * primaryWave + harmonicMix * harmonicWave) * localSpectrumBoost(x)).coerceIn(0.05f, 1.18f)
+        return (trackTop - lift * undulation * envelope).coerceAtLeast(1.dp.toPx())
       }
 
       val step = 1.dp.toPx().coerceAtLeast(1f)
@@ -410,6 +450,8 @@ internal fun WaveVisualizerOverlay(
       liftScale = rearLiftScale,
       beatLift = (7.5f * scale).dp.toPx() * beatImpact,
       bandEnergy = lowLevel,
+      bandBinStart = 0,
+      bandBinEnd = 15,
     )
     drawRibbon(
       path = midRibbonPath,
@@ -420,6 +462,8 @@ internal fun WaveVisualizerOverlay(
       liftScale = middleLiftScale,
       beatLift = (5.5f * scale).dp.toPx() * beatImpact,
       bandEnergy = midLevel,
+      bandBinStart = 16,
+      bandBinEnd = 39,
     )
     drawRibbon(
       path = highRibbonPath,
@@ -430,6 +474,8 @@ internal fun WaveVisualizerOverlay(
       liftScale = frontLiftScale,
       beatLift = (4.0f * scale).dp.toPx() * beatImpact,
       bandEnergy = highLevel,
+      bandBinStart = 40,
+      bandBinEnd = 63,
     )
   }
 }

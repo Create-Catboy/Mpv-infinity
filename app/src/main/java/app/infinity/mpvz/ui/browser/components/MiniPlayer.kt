@@ -1338,22 +1338,11 @@ private fun MiniPlayerGlassWavySeekbar(
     }
   }
   val displayFraction = scrubFraction ?: pendingSeekFraction ?: liveFraction
-  val audioFeatures = remember { app.infinity.mpvz.ui.player.visualizer.AudioFeatures() }
-  val secondaryColor = MaterialTheme.colorScheme.secondary
-  val tertiaryColor = MaterialTheme.colorScheme.tertiary
-  val wavePalette = remember(accentColor, secondaryColor, tertiaryColor, trackBgColor) {
-    app.infinity.mpvz.ui.player.visualizer.VisualizerPalette(
-      background = trackBgColor.toArgb(),
-      primary = accentColor.toArgb(),
-      secondary = secondaryColor.toArgb(),
-      tertiary = tertiaryColor.toArgb(),
-    )
-  }
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .height(28.dp)
+      .height(18.dp)
       .padding(horizontal = 2.dp)
       .pointerInput(durSec, nativeActive) {
         awaitPointerEventScope {
@@ -1384,26 +1373,9 @@ private fun MiniPlayerGlassWavySeekbar(
           }
         }
       },
-    contentAlignment = Alignment.BottomCenter,
+    contentAlignment = Alignment.Center,
   ) {
-    // Real audio-reactive multi-color layered glass waves (same engine as maximized music player)
-    app.infinity.mpvz.ui.player.visualizer.WaveVisualizerOverlay(
-      palette = wavePalette,
-      isSheetOpen = false,
-      volumeScale = 1f,
-      features = audioFeatures,
-      isPlaying = isPlaying,
-      progressProvider = { displayFraction },
-      trackHeight = 4.dp,
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(26.dp)
-        .align(Alignment.Center),
-      glassEnabled = glassEnabled,
-      compact = true,
-      requestPermission = true,
-    )
-    // Crisp progress track & scrubbing thumb layered directly over the wave baseline
+    // Crisp progress track & scrubbing thumb
     Box(
       modifier = Modifier
         .matchParentSize()
