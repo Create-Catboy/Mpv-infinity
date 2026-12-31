@@ -1819,7 +1819,7 @@ fun SeekbarStylePreview(
             cornerRadius = CornerRadius(trackHeight / 2f),
           )
           drawRoundRect(
-            color = primaryColor.copy(alpha = 0.55f),
+            color = primaryColor,
             topLeft = Offset(0f, centerY - trackHeight / 2f),
             size = Size(playedPx, trackHeight),
             cornerRadius = CornerRadius(trackHeight / 2f),
