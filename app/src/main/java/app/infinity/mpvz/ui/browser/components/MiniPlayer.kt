@@ -116,6 +116,8 @@ import app.infinity.mpvz.R
 import app.infinity.mpvz.domain.thumbnail.EmbeddedArtworkResolver
 import app.infinity.mpvz.domain.thumbnail.MusicArtworkPolicy
 import app.infinity.mpvz.preferences.AppearancePreferences
+import app.infinity.mpvz.ui.player.controls.components.drawGlassSeekbarCircleKnob
+import app.infinity.mpvz.ui.player.controls.components.drawGlassSeekbarPillKnob
 import app.infinity.mpvz.preferences.PlayerPreferences
 import app.infinity.mpvz.preferences.preference.collectAsState
 import app.infinity.mpvz.ui.browser.NavigationBarState
@@ -1338,11 +1340,30 @@ private fun MiniPlayerGlassWavySeekbar(
     }
   }
   val displayFraction = scrubFraction ?: pendingSeekFraction ?: liveFraction
+  val appearancePreferences = koinInject<AppearancePreferences>()
+  val seekbarStyle by appearancePreferences.seekbarStyle.collectAsState()
+  var wavyPhase by remember { mutableFloatStateOf(0f) }
+  LaunchedEffect(seekbarStyle, isPlaying, scrubFraction != null) {
+    if (seekbarStyle != app.infinity.mpvz.preferences.SeekbarStyle.Wavy || !isPlaying || scrubFraction != null) {
+      return@LaunchedEffect
+    }
+    var prev = 0L
+    while (true) {
+      androidx.compose.runtime.withFrameNanos { now ->
+        if (prev != 0L) {
+          val dt = ((now - prev) / 1_000_000_000f).coerceIn(0f, 0.05f)
+          wavyPhase += dt * 4.5f
+        }
+        prev = now
+      }
+    }
+  }
+  val wavyPath = remember { androidx.compose.ui.graphics.Path() }
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .height(18.dp)
+      .height(20.dp)
       .padding(horizontal = 2.dp)
       .pointerInput(durSec, nativeActive) {
         awaitPointerEventScope {
@@ -1375,45 +1396,201 @@ private fun MiniPlayerGlassWavySeekbar(
       },
     contentAlignment = Alignment.Center,
   ) {
-    // Crisp progress track & scrubbing thumb
+    // Renders the user's selected SeekbarStyle with unified light crystal-glass knobs
     Box(
       modifier = Modifier
         .matchParentSize()
         .drawBehind {
           val isScrubbing = scrubFraction != null
-          val trackH = (if (isScrubbing) 5.dp else 3.5.dp).toPx()
-          val trackY = size.height / 2f - trackH / 2f
-          val corner = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
-          drawRoundRect(
-            color = trackBgColor,
-            topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
-            size = Size(size.width, trackH),
-            cornerRadius = corner,
-          )
+          val centerY = size.height / 2f
           val filledW = (size.width * displayFraction).coerceIn(0f, size.width)
-          if (filledW > 0f) {
-            drawRoundRect(
-              color = accentColor,
-              topLeft = androidx.compose.ui.geometry.Offset(0f, trackY),
-              size = Size(filledW, trackH),
-              cornerRadius = corner,
-            )
-          }
-          val thumbR = (if (isScrubbing) 5.5.dp else 3.5.dp).toPx()
-          val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
-          val thumbY = trackY + trackH / 2f
-          drawCircle(
-            color = if (glassEnabled) Color.White.copy(alpha = 0.92f) else accentColor,
-            radius = thumbR,
-            center = androidx.compose.ui.geometry.Offset(thumbX, thumbY),
-          )
-          if (glassEnabled) {
-            drawCircle(
-              color = accentColor.copy(alpha = 0.78f),
-              radius = thumbR,
-              center = androidx.compose.ui.geometry.Offset(thumbX, thumbY),
-              style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
-            )
+          when (seekbarStyle) {
+            app.infinity.mpvz.preferences.SeekbarStyle.Normal -> {
+              val trackH = (if (isScrubbing) 5.dp else 3.5.dp).toPx()
+              val corner = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
+              drawRoundRect(
+                color = trackBgColor,
+                topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - trackH / 2f),
+                size = Size(size.width, trackH),
+                cornerRadius = corner,
+              )
+              if (filledW > 0f) {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - trackH / 2f),
+                  size = Size(filledW, trackH),
+                  cornerRadius = corner,
+                )
+              }
+              val thumbR = (if (isScrubbing) 6.dp else 4.5.dp).toPx()
+              val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
+              if (glassEnabled) {
+                drawGlassSeekbarCircleKnob(
+                  center = androidx.compose.ui.geometry.Offset(thumbX, centerY),
+                  radius = thumbR,
+                )
+              } else {
+                drawCircle(
+                  color = accentColor,
+                  radius = thumbR,
+                  center = androidx.compose.ui.geometry.Offset(thumbX, centerY),
+                )
+              }
+            }
+            app.infinity.mpvz.preferences.SeekbarStyle.Standard -> {
+              val trackH = (if (isScrubbing) 6.dp else 5.dp).toPx()
+              val radius = trackH / 2f
+              val thumbW = (if (isScrubbing) 3.dp else 3.5.dp).toPx()
+              val thumbH = 14.dp.toPx()
+              val gapHalf = (thumbW + 7.dp.toPx()) / 2f
+              val leftEnd = (filledW - gapHalf).coerceIn(0f, size.width)
+              val rightStart = (filledW + gapHalf).coerceIn(0f, size.width)
+              if (size.width > rightStart) {
+                drawRoundRect(
+                  color = trackBgColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(rightStart, centerY - radius),
+                  size = Size(size.width - rightStart, trackH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                )
+              }
+              if (leftEnd > 0f) {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - radius),
+                  size = Size(leftEnd, trackH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                )
+              }
+              val thumbLeft = (filledW - thumbW / 2f).coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
+              if (glassEnabled) {
+                drawGlassSeekbarPillKnob(
+                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
+                  size = Size(thumbW, thumbH),
+                )
+              } else {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
+                  size = Size(thumbW, thumbH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f),
+                )
+              }
+            }
+            app.infinity.mpvz.preferences.SeekbarStyle.Thick -> {
+              val trackH = (if (isScrubbing) 11.dp else 9.5.dp).toPx()
+              val radius = trackH / 2f
+              val thumbW = (if (isScrubbing) 3.dp else 3.5.dp).toPx()
+              val gapHalf = (thumbW + 9.dp.toPx()) / 2f
+              val leftEnd = (filledW - gapHalf).coerceIn(0f, size.width)
+              val rightStart = (filledW + gapHalf).coerceIn(0f, size.width)
+              if (size.width > rightStart) {
+                drawRoundRect(
+                  color = trackBgColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(rightStart, centerY - radius),
+                  size = Size(size.width - rightStart, trackH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                )
+              }
+              if (leftEnd > 0f) {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - radius),
+                  size = Size(leftEnd, trackH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                )
+              }
+              val thumbLeft = (filledW - thumbW / 2f).coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
+              if (glassEnabled) {
+                drawGlassSeekbarPillKnob(
+                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - radius),
+                  size = Size(thumbW, trackH),
+                )
+              } else {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - radius),
+                  size = Size(thumbW, trackH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f),
+                )
+              }
+            }
+            app.infinity.mpvz.preferences.SeekbarStyle.Slim -> {
+              val trackH = (if (isScrubbing) 9.dp else 6.dp).toPx()
+              val radius = trackH / 2f
+              drawRoundRect(
+                color = trackBgColor,
+                topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - radius),
+                size = Size(size.width, trackH),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+              )
+              if (filledW > 0f) {
+                val endR = if (filledW >= size.width - 0.5f) radius else 0f
+                wavyPath.reset()
+                wavyPath.addRoundRect(
+                  androidx.compose.ui.geometry.RoundRect(
+                    left = 0f,
+                    top = centerY - radius,
+                    right = filledW,
+                    bottom = centerY + radius,
+                    topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                    bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                    topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(endR),
+                    bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(endR),
+                  ),
+                )
+                drawPath(wavyPath, accentColor)
+              }
+            }
+            app.infinity.mpvz.preferences.SeekbarStyle.Wavy -> {
+              val strokeW = 3.dp.toPx()
+              val thumbW = 3.5.dp.toPx()
+              val thumbH = 13.dp.toPx()
+              val amp = if (isPlaying && !isScrubbing) 3.dp.toPx() else 0f
+              val waveLen = 22.dp.toPx()
+              val twoPi = (2.0 * kotlin.math.PI).toFloat()
+              if (filledW < size.width) {
+                drawLine(
+                  color = trackBgColor,
+                  start = androidx.compose.ui.geometry.Offset(filledW, centerY),
+                  end = androidx.compose.ui.geometry.Offset(size.width, centerY),
+                  strokeWidth = strokeW,
+                  cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+              }
+              if (filledW > 0.5f) {
+                wavyPath.reset()
+                val step = 2.dp.toPx().coerceAtLeast(1f)
+                var x = 0f
+                wavyPath.moveTo(0f, centerY + amp * kotlin.math.sin(-wavyPhase))
+                while (x < filledW) {
+                  x = (x + step).coerceAtMost(filledW)
+                  val y = centerY + amp * kotlin.math.sin((x / waveLen) * twoPi - wavyPhase)
+                  wavyPath.lineTo(x, y)
+                }
+                drawPath(
+                  path = wavyPath,
+                  color = accentColor,
+                  style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = strokeW,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                  ),
+                )
+              }
+              val thumbLeft = (filledW - thumbW / 2f).coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
+              if (glassEnabled) {
+                drawGlassSeekbarPillKnob(
+                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
+                  size = Size(thumbW, thumbH),
+                )
+              } else {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
+                  size = Size(thumbW, thumbH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f),
+                )
+              }
+            }
           }
         },
     )

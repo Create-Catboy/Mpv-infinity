@@ -888,6 +888,96 @@ private fun ClipRangeSelection(
  * A conventional media timeline with a circular thumb, buffered range, and chapter segments.
  * Renders full width (0..size.width) matching other styles and skip overlay geometry.
  */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarCircleKnob(
+  center: Offset,
+  radius: Float,
+  alpha: Float = 1f,
+) {
+  val a = alpha.coerceIn(0f, 1f)
+  if (radius <= 0.5f || a <= 0.01f) return
+  val shadowOffset = 1.dp.toPx()
+  drawCircle(
+    color = Color.Black.copy(alpha = 0.24f * a),
+    radius = radius,
+    center = Offset(center.x, center.y + shadowOffset),
+  )
+  val topY = center.y - radius
+  val bottomY = center.y + radius
+  drawCircle(
+    brush = Brush.verticalGradient(
+      colors = listOf(
+        Color.White.copy(alpha = 0.96f * a),
+        Color.White.copy(alpha = 0.72f * a),
+        Color.White.copy(alpha = 0.88f * a),
+      ),
+      startY = topY,
+      endY = bottomY,
+    ),
+    radius = radius,
+    center = center,
+  )
+  drawCircle(
+    brush = Brush.verticalGradient(
+      colors = listOf(
+        Color.White.copy(alpha = 0.95f * a),
+        Color.White.copy(alpha = 0.42f * a),
+      ),
+      startY = topY,
+      endY = bottomY,
+    ),
+    radius = radius,
+    center = center,
+    style = Stroke(width = 1.dp.toPx()),
+  )
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarPillKnob(
+  topLeft: Offset,
+  size: Size,
+  alpha: Float = 1f,
+) {
+  val a = alpha.coerceIn(0f, 1f)
+  if (size.width <= 0.5f || size.height <= 0.5f || a <= 0.01f) return
+  val corner = CornerRadius(minOf(size.width, size.height) / 2f)
+  val shadowOffset = 1.dp.toPx()
+  drawRoundRect(
+    color = Color.Black.copy(alpha = 0.24f * a),
+    topLeft = Offset(topLeft.x, topLeft.y + shadowOffset),
+    size = size,
+    cornerRadius = corner,
+  )
+  val topY = topLeft.y
+  val bottomY = topLeft.y + size.height
+  drawRoundRect(
+    brush = Brush.verticalGradient(
+      colors = listOf(
+        Color.White.copy(alpha = 0.96f * a),
+        Color.White.copy(alpha = 0.72f * a),
+        Color.White.copy(alpha = 0.88f * a),
+      ),
+      startY = topY,
+      endY = bottomY,
+    ),
+    topLeft = topLeft,
+    size = size,
+    cornerRadius = corner,
+  )
+  drawRoundRect(
+    brush = Brush.verticalGradient(
+      colors = listOf(
+        Color.White.copy(alpha = 0.95f * a),
+        Color.White.copy(alpha = 0.42f * a),
+      ),
+      startY = topY,
+      endY = bottomY,
+    ),
+    topLeft = topLeft,
+    size = size,
+    cornerRadius = corner,
+    style = Stroke(width = 0.9.dp.toPx()),
+  )
+}
+
 @Composable
 private fun NormalSeekbar(
   positionProvider: () -> Float,
@@ -901,6 +991,12 @@ private fun NormalSeekbar(
   modifier: Modifier = Modifier,
 ) {
   val primaryColor = MaterialTheme.colorScheme.primary
+  val glassEnabled =
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) {
+      false
+    } else {
+      koinInject<AppearancePreferences>().liquidGlassSurfaces.collectAsState().value
+    }
   val trackHeight by animateDpAsState(
     targetValue = if (isScrubbing) 6.dp else 4.dp,
     animationSpec = spring(dampingRatio = AppMotion.Spatial.Expressive.dampingRatio, stiffness = AppMotion.Spatial.Expressive.stiffness),
@@ -1001,11 +1097,18 @@ private fun NormalSeekbar(
       } else {
         totalWidth / 2f
       }
-    drawCircle(
-      color = primaryColor,
-      radius = thumbR,
-      center = Offset(thumbCenterX, centerY),
-    )
+    if (glassEnabled) {
+      drawGlassSeekbarCircleKnob(
+        center = Offset(thumbCenterX, centerY),
+        radius = thumbR,
+      )
+    } else {
+      drawCircle(
+        color = primaryColor,
+        radius = thumbR,
+        center = Offset(thumbCenterX, centerY),
+      )
+    }
 
     // 5. A-B Loop indicators
     if (loopStart != null || loopEnd != null) {
@@ -1050,6 +1153,12 @@ private fun SquigglySeekbar(
 ) {
   val primaryColor = MaterialTheme.colorScheme.primary
   val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
+  val glassEnabled =
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) {
+      false
+    } else {
+      koinInject<AppearancePreferences>().liquidGlassSurfaces.collectAsState().value
+    }
 
   val isInteracting = isScrubbing
   val thumbVisibilityState = animateFloatAsState(
@@ -1390,13 +1499,21 @@ private fun SquigglySeekbar(
         } else {
           totalWidth / 2f
         }
-      drawLine(
-        color = primaryColor.copy(alpha = thumbVisibility),
-        start = Offset(thumbX, centerY - barHalfHeight),
-        end = Offset(thumbX, centerY + barHalfHeight),
-        strokeWidth = barWidth * thumbVisibility,
-        cap = StrokeCap.Round,
-      )
+      if (glassEnabled) {
+        drawGlassSeekbarPillKnob(
+          topLeft = Offset(thumbX - halfBarWidth, centerY - barHalfHeight),
+          size = Size(barWidth * thumbVisibility, barHalfHeight * 2f),
+          alpha = thumbVisibility,
+        )
+      } else {
+        drawLine(
+          color = primaryColor.copy(alpha = thumbVisibility),
+          start = Offset(thumbX, centerY - barHalfHeight),
+          end = Offset(thumbX, centerY + barHalfHeight),
+          strokeWidth = barWidth * thumbVisibility,
+          cap = StrokeCap.Round,
+        )
+      }
     }
 
     // A-B Loop Indicators for SquigglySeekbar
@@ -1556,6 +1673,12 @@ fun SeekbarStylePreview(
   modifier: Modifier = Modifier,
 ) {
   val primaryColor = MaterialTheme.colorScheme.primary
+  val glassEnabled =
+    if (androidx.compose.ui.platform.LocalInspectionMode.current) {
+      false
+    } else {
+      koinInject<AppearancePreferences>().liquidGlassSurfaces.collectAsState().value
+    }
   val previewProgress = progress
 
   val slimPath = remember { Path() }
@@ -1600,7 +1723,11 @@ fun SeekbarStylePreview(
             } else {
               size.width / 2f
             }
-          drawCircle(primaryColor, radius = thumbRadius, center = Offset(thumbCenterX, centerY))
+          if (glassEnabled) {
+            drawGlassSeekbarCircleKnob(center = Offset(thumbCenterX, centerY), radius = thumbRadius)
+          } else {
+            drawCircle(primaryColor, radius = thumbRadius, center = Offset(thumbCenterX, centerY))
+          }
         }
         SeekbarStyle.Slim -> {
           val height = 10.dp.toPx()
@@ -1671,12 +1798,19 @@ fun SeekbarStylePreview(
           val thumbLeft =
             (playedPx - thumbW / 2f)
               .coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
-          drawRoundRect(
-            color = primaryColor,
-            topLeft = Offset(thumbLeft, centerY - thumbHalfH),
-            size = Size(thumbW, thumbHalfH * 2),
-            cornerRadius = CornerRadius(thumbW / 2f),
-          )
+          if (glassEnabled) {
+            drawGlassSeekbarPillKnob(
+              topLeft = Offset(thumbLeft, centerY - thumbHalfH),
+              size = Size(thumbW, thumbHalfH * 2),
+            )
+          } else {
+            drawRoundRect(
+              color = primaryColor,
+              topLeft = Offset(thumbLeft, centerY - thumbHalfH),
+              size = Size(thumbW, thumbHalfH * 2),
+              cornerRadius = CornerRadius(thumbW / 2f),
+            )
+          }
         }
         SeekbarStyle.Thick -> {
           val height = 16.dp.toPx()
@@ -1702,12 +1836,19 @@ fun SeekbarStylePreview(
           val thumbLeft =
             (playedPx - thumbW / 2f)
               .coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
-          drawRoundRect(
-            color = primaryColor,
-            topLeft = Offset(thumbLeft, centerY - radius),
-            size = Size(thumbW, height),
-            cornerRadius = CornerRadius(thumbW / 2f),
-          )
+          if (glassEnabled) {
+            drawGlassSeekbarPillKnob(
+              topLeft = Offset(thumbLeft, centerY - radius),
+              size = Size(thumbW, height),
+            )
+          } else {
+            drawRoundRect(
+              color = primaryColor,
+              topLeft = Offset(thumbLeft, centerY - radius),
+              size = Size(thumbW, height),
+              cornerRadius = CornerRadius(thumbW / 2f),
+            )
+          }
         }
         SeekbarStyle.Wavy -> {
           // Handled in parent branch
@@ -1894,9 +2035,9 @@ fun StandardSeekbar(
   val glassThumbBrush = remember(glassAccentColor, glassHighlight, glassDepth) {
     Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = glassHighlight * 0.72f),
-        glassAccentColor.copy(alpha = 0.10f),
-        Color.Black.copy(alpha = GlassControlPolicy.shadowAlpha(glassDepth, true)),
+        Color.White.copy(alpha = 0.96f),
+        Color.White.copy(alpha = 0.66f),
+        Color.White.copy(alpha = 0.86f),
       ),
     )
   }
@@ -2012,7 +2153,7 @@ fun StandardSeekbar(
       inset(thumbTopLeft.x, thumbTopLeft.y,
         size.width - thumbTopLeft.x - thumbSize.width,
         size.height - thumbTopLeft.y - thumbSize.height) {
-        drawRoundRect(glassSurfaceColor, cornerRadius = CornerRadius(thumbRadius, thumbRadius))
+        drawRoundRect(Color.White.copy(alpha = 0.84f), cornerRadius = CornerRadius(thumbRadius, thumbRadius))
         drawRoundRect(brush = glassThumbBrush, cornerRadius = CornerRadius(thumbRadius, thumbRadius))
         drawRoundRect(brush = glassThumbHighlightBrush, cornerRadius = CornerRadius(thumbRadius, thumbRadius))
         drawRoundRect(brush = glassThumbBrush, cornerRadius = CornerRadius(thumbRadius, thumbRadius),
