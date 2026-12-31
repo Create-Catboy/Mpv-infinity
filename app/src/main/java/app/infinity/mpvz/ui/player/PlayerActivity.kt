@@ -1926,6 +1926,7 @@ class PlayerActivity :
     if (!pendingStartMinimizedAudio || isFinishing || isDestroyed) return
     pendingStartMinimizedAudio = false
     startedMinimizedAudio = true
+    audioMinimizePresentationCompleted = true
     when (startBackgroundPlayback(allowUserPrompt = false)) {
       BackgroundPlaybackStartResult.Started -> {
         miniPlayerHandoffRequested = true
@@ -4600,7 +4601,7 @@ class PlayerActivity :
   private fun applyMiniPlayerExitTransition() {
     // Do not slide the window again after Compose already landed the audio panel on the
     // mini player; other mini-player exits keep the existing slide.
-    val exitAnimation = if (audioMinimizePresentationCompleted || startedMinimizedAudio) 0 else R.anim.slide_out_down
+    val exitAnimation = if (audioMinimizePresentationCompleted) 0 else R.anim.slide_out_down
     audioMinimizePresentationCompleted = false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, exitAnimation)
