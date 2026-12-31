@@ -618,7 +618,6 @@ private fun SeekbarContent(
         },
         trackHeight = waveTrackHeight,
         modifier = Modifier.matchParentSize(),
-        glassEnabled = liquidGlassSurfaces,
       )
     }
     // Visual seekbar (smaller, centered) - always drawn on top of the wave
