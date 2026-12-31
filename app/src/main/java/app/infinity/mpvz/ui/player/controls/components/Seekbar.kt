@@ -1865,21 +1865,9 @@ fun SeekbarStyleLivePreview(
   useWavySeekbar: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
-  val infiniteTransition = rememberInfiniteTransition(label = "seekbar_live_preview")
-  val animatedProgress by infiniteTransition.animateFloat(
-    initialValue = 0f,
-    targetValue = 1f,
-    animationSpec =
-      infiniteRepeatable(
-        animation = tween(4000, easing = LinearEasing),
-        repeatMode = RepeatMode.Reverse,
-      ),
-    label = "live_preview_progress",
-  )
-
   SeekbarStylePreview(
     style = style,
-    progress = animatedProgress,
+    progress = 0.62f,
     useWavySeekbar = useWavySeekbar,
     modifier = modifier,
   )
