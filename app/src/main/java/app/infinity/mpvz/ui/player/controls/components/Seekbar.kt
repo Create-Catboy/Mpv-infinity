@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -614,7 +615,7 @@ private fun SeekbarContent(
           if (safeDuration > 0f) (positionProvider() / safeDuration).coerceIn(0f, 1f) else 0f
         },
         trackHeight = waveTrackHeight,
-        modifier = Modifier.fillMaxWidth().matchParentSize(),
+        modifier = Modifier.fillMaxWidth().requiredHeight(56.dp),
         glassEnabled = liquidGlassSurfaces,
       )
     }

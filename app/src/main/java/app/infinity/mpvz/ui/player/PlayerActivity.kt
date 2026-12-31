@@ -444,7 +444,7 @@ class PlayerActivity :
   /** Keep the paused MPV frame visible while Native prepares a decoder and attaches its surface. */
   private fun prepareNativeVideoSurfaceForHandoff() {
     if (isCurrentPlaybackAudio()) {
-      setNativeVideoSurfaceVisible(true)
+      setNativeVideoSurfaceVisible(!pendingStartMinimizedAudio && !startedMinimizedAudio)
       hideMpvSurfaceForMusic()
       return
     }
@@ -1925,6 +1925,7 @@ class PlayerActivity :
   private fun maybeCompleteStartMinimizedAudio() {
     if (!pendingStartMinimizedAudio || isFinishing || isDestroyed) return
     pendingStartMinimizedAudio = false
+    startedMinimizedAudio = true
     when (startBackgroundPlayback(allowUserPrompt = false)) {
       BackgroundPlaybackStartResult.Started -> {
         miniPlayerHandoffRequested = true
@@ -1935,6 +1936,15 @@ class PlayerActivity :
     }
   }
 
+  private fun hideSurfacesForMinimizedAudioLaunch() {
+    binding.root.background = null
+    binding.player.visibility = View.GONE
+    binding.media3Player.videoSurfaceView?.visibility = View.GONE
+    binding.media3Player.visibility = View.GONE
+    binding.ambientBackground.visibility = View.GONE
+    binding.controls.visibility = View.GONE
+  }
+
   private fun applyStartMinimizedWindowVisibility(hidden: Boolean) {
     if (hidden) {
       window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
@@ -1943,6 +1953,9 @@ class PlayerActivity :
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         runCatching { setTranslucent(true) }
       }
+      if (playerInitializationStarted) {
+        hideSurfacesForMinimizedAudioLaunch()
+      }
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
       } else {
@@ -1950,9 +1963,17 @@ class PlayerActivity :
         overridePendingTransition(0, 0)
       }
     } else {
+      startedMinimizedAudio = false
       window.decorView.alpha = 1f
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         runCatching { setTranslucent(false) }
+      }
+      if (playerInitializationStarted) {
+        if (!audioRootBackgroundCleared && binding.root.background == null) {
+          binding.root.setBackgroundColor(android.graphics.Color.BLACK)
+        }
+        binding.ambientBackground.visibility = View.VISIBLE
+        binding.controls.visibility = View.VISIBLE
       }
     }
   }
@@ -2154,6 +2175,9 @@ class PlayerActivity :
     startupPhaseTiming?.mark("layout_inflate")
     applyInitialVideoOrientation(intent)
     startupPhaseTiming?.mark("initial_orientation")
+    if (pendingStartMinimizedAudio) {
+      hideSurfacesForMinimizedAudioLaunch()
+    }
     setContentView(root)
     startupPhaseTiming?.mark("set_content_view")
     val snapshotSurfaceView = binding.media3Player.videoSurfaceView as? android.view.SurfaceView
@@ -4508,6 +4532,7 @@ class PlayerActivity :
    * mini-to-full expansion. Only set when the translucent window was actually granted.
    */
   private var pendingStartMinimizedAudio: Boolean = false
+  private var startedMinimizedAudio: Boolean = false
   val audioOpenFromMiniRequest = androidx.compose.runtime.mutableIntStateOf(0)
   private var audioWindowBackground: android.graphics.drawable.Drawable? = null
   // player_layout's root paints opaque black for video. A translucent window alone does not
@@ -4575,7 +4600,7 @@ class PlayerActivity :
   private fun applyMiniPlayerExitTransition() {
     // Do not slide the window again after Compose already landed the audio panel on the
     // mini player; other mini-player exits keep the existing slide.
-    val exitAnimation = if (audioMinimizePresentationCompleted) 0 else R.anim.slide_out_down
+    val exitAnimation = if (audioMinimizePresentationCompleted || startedMinimizedAudio) 0 else R.anim.slide_out_down
     audioMinimizePresentationCompleted = false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, exitAnimation)
@@ -11902,6 +11927,11 @@ class PlayerActivity :
     isBackgroundPlaybackSessionActive = true
     pendingBackNavigationBackgroundTransition = false
     disableVideoForBackground()
+    val noAnimOptions = if (startedMinimizedAudio) {
+      android.app.ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle()
+    } else {
+      null
+    }
     if (isNativeEngineActive()) {
       MediaPlaybackService.publishNativePlaybackUpdate(buildNativeMediaControlState())
       // Native Media3 engine is owned by PlayerActivity; always bring MainActivity to the front
@@ -11911,6 +11941,7 @@ class PlayerActivity :
         Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
           addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         },
+        noAnimOptions,
       )
       return
     }
@@ -11919,10 +11950,19 @@ class PlayerActivity :
         Intent(this, app.infinity.mpvz.MainActivity::class.java).apply {
           addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         },
+        noAnimOptions,
       )
     }
     isUserFinishing = true
     finish()
+    if (startedMinimizedAudio) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+      } else {
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+      }
+    }
   }
 
   private fun completePendingBackgroundHandoff() {
