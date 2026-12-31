@@ -57,6 +57,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -615,7 +617,7 @@ private fun SeekbarContent(
           if (safeDuration > 0f) (positionProvider() / safeDuration).coerceIn(0f, 1f) else 0f
         },
         trackHeight = waveTrackHeight,
-        modifier = Modifier.fillMaxWidth().requiredHeight(56.dp),
+        modifier = Modifier.matchParentSize(),
         glassEnabled = liquidGlassSurfaces,
       )
     }
@@ -1865,11 +1867,26 @@ fun SeekbarStyleLivePreview(
   useWavySeekbar: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
+  var previewProgress by remember(style) { mutableFloatStateOf(0.62f) }
   SeekbarStylePreview(
     style = style,
-    progress = 0.62f,
+    progress = previewProgress,
     useWavySeekbar = useWavySeekbar,
-    modifier = modifier,
+    modifier = modifier.pointerInput(style) {
+      detectHorizontalDragGestures(
+        onDragStart = { offset ->
+          if (size.width > 0) {
+            previewProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+          }
+        },
+        onHorizontalDrag = { change, _ ->
+          change.consume()
+          if (size.width > 0) {
+            previewProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+          }
+        },
+      )
+    },
   )
 }
 

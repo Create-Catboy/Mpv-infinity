@@ -692,10 +692,44 @@ private fun CanvasSpectrumCaptureEffect(
   enabled: Boolean,
   features: AudioFeatures,
 ) {
-  app.infinity.mpvz.ui.player.visualizer.SharedAudioSpectrumCaptureEffect(
-    features = features,
-    enabled = enabled,
-  )
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+  val analyzerActive = remember(features) { AtomicBoolean(false) }
+  var hasRecordPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+        PackageManager.PERMISSION_GRANTED,
+    )
+  }
+  val recordPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      hasRecordPermission = granted
+    }
+
+  LaunchedEffect(enabled, hasRecordPermission) {
+    if (enabled && !hasRecordPermission) {
+      recordPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+  }
+
+  DisposableEffect(enabled, hasRecordPermission, features) {
+    val analyzer = if (enabled && hasRecordPermission) AudioSpectrumAnalyzer(features) else null
+    val job =
+      scope.launch(Dispatchers.Default) {
+        while (isActive && analyzer != null) {
+          val captureFresh = features.active && features.hasRecentCapture(1_500_000_000L)
+          if (!analyzerActive.get() || !captureFresh) {
+            analyzerActive.set(analyzer.start(0).isSuccess)
+          }
+          kotlinx.coroutines.delay(if (analyzerActive.get()) 1_500L else 400L)
+        }
+      }
+    onDispose {
+      job.cancel()
+      analyzerActive.set(false)
+      analyzer?.stop(resetFeatures = false)
+    }
+  }
 }
 
 /**
