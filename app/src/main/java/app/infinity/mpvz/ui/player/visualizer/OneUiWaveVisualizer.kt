@@ -15,6 +15,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -235,6 +237,7 @@ internal fun WaveVisualizerOverlay(
   val highRibbonPath = remember { Path() }
   val crestPath = remember { Path() }
   val tones = remember(palette) { ribbonTones(palette) }
+  val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
   Canvas(modifier = modifier) {
     @Suppress("UNUSED_EXPRESSION")
@@ -303,9 +306,22 @@ internal fun WaveVisualizerOverlay(
       path.lineTo(ribbonEnd, baseline)
       path.close()
 
-      val glassTop = lerp(tint, Color.White, 0.34f).copy(alpha = topAlpha)
-      val glassMid = tint.copy(alpha = midAlpha)
-      val glassBottom = tint.copy(alpha = bottomAlpha)
+      val glassTop: Color
+      val glassMid: Color
+      val glassBottom: Color
+      val rimColor: Color
+      if (isLightSurface) {
+        val richTint = lerp(tint, Color.Black, 0.24f)
+        glassTop = lerp(richTint, Color.White, 0.10f).copy(alpha = (topAlpha + 0.16f).coerceAtMost(0.76f))
+        glassMid = richTint.copy(alpha = (midAlpha + 0.18f).coerceAtMost(0.66f))
+        glassBottom = lerp(tint, Color.Black, 0.34f).copy(alpha = (bottomAlpha + 0.18f).coerceAtMost(0.80f))
+        rimColor = lerp(tint, Color.Black, 0.40f).copy(alpha = (rimAlpha * 0.85f).coerceIn(0.45f, 0.78f))
+      } else {
+        glassTop = lerp(tint, Color.White, 0.34f).copy(alpha = topAlpha)
+        glassMid = tint.copy(alpha = midAlpha)
+        glassBottom = tint.copy(alpha = bottomAlpha)
+        rimColor = lerp(tint, Color.White, 0.68f).copy(alpha = rimAlpha)
+      }
       drawPath(
         path = path,
         brush =
@@ -322,12 +338,12 @@ internal fun WaveVisualizerOverlay(
       )
 
       // Soft frosted glass specular highlight inside the upper crest of each layer
-      val sheenHeight = (baseline - topY).coerceAtLeast(1f) * 0.44f
+      val sheenHeight = (baseline - topY).coerceAtLeast(1f) * (if (isLightSurface) 0.36f else 0.44f)
       clipPath(path) {
         drawRect(
           brush =
             Brush.verticalGradient(
-              colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+              colors = listOf(Color.White.copy(alpha = if (isLightSurface) 0.28f else 0.24f), Color.Transparent),
               startY = topY,
               endY = topY + sheenHeight,
             ),
@@ -339,10 +355,10 @@ internal fun WaveVisualizerOverlay(
       // Crisp tinted glass rim separating stacked layers
       drawPath(
         path = crestPath,
-        color = lerp(tint, Color.White, 0.68f).copy(alpha = rimAlpha),
+        color = rimColor,
         style =
           Stroke(
-            width = 1.1.dp.toPx().coerceAtLeast(1f),
+            width = (if (isLightSurface) 1.15.dp else 1.1.dp).toPx().coerceAtLeast(1f),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
           ),

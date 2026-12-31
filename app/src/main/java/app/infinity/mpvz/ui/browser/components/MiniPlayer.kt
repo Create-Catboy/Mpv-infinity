@@ -1539,6 +1539,68 @@ private fun MiniPlayerGlassWavySeekbar(
                   ),
                 )
                 drawPath(wavyPath, accentColor)
+                if (glassEnabled && filledW > 1f) {
+                  val fadeW = minOf(filledW, 20.dp.toPx().coerceAtLeast(trackH * 2.2f))
+                  val fadeStart = (filledW - fadeW).coerceAtLeast(0f)
+                  androidx.compose.ui.graphics.drawscope.clipPath(wavyPath) {
+                    drawRect(
+                      brush =
+                        Brush.horizontalGradient(
+                          colorStops =
+                            arrayOf(
+                              0.00f to Color.Transparent,
+                              0.42f to Color.White.copy(alpha = 0.22f),
+                              0.78f to Color.White.copy(alpha = 0.56f),
+                              1.00f to Color.White.copy(alpha = 0.84f),
+                            ),
+                          startX = fadeStart,
+                          endX = filledW,
+                        ),
+                      topLeft = androidx.compose.ui.geometry.Offset(fadeStart, centerY - radius),
+                      size = Size(fadeW, trackH),
+                    )
+                    drawRect(
+                      brush =
+                        Brush.horizontalGradient(
+                          colorStops =
+                            arrayOf(
+                              0.00f to Color.Transparent,
+                              0.50f to Color.White.copy(alpha = 0.28f),
+                              1.00f to Color.White.copy(alpha = 0.68f),
+                            ),
+                          startX = fadeStart,
+                          endX = filledW,
+                        ),
+                      topLeft = androidx.compose.ui.geometry.Offset(fadeStart, centerY - radius),
+                      size = Size(fadeW, trackH * 0.46f),
+                    )
+                    val rimH = 1.dp.toPx().coerceAtLeast(1f)
+                    drawRect(
+                      brush =
+                        Brush.horizontalGradient(
+                          colorStops =
+                            arrayOf(
+                              0.00f to Color.Transparent,
+                              0.60f to Color.White.copy(alpha = 0.16f),
+                              1.00f to Color.White.copy(alpha = 0.42f),
+                            ),
+                          startX = fadeStart,
+                          endX = filledW,
+                        ),
+                      topLeft = androidx.compose.ui.geometry.Offset(fadeStart, centerY + radius - rimH),
+                      size = Size(fadeW, rimH),
+                    )
+                    if (filledW < size.width - 0.5f) {
+                      val edgeW = 1.2.dp.toPx().coerceAtLeast(1f)
+                      drawLine(
+                        color = Color.White.copy(alpha = 0.82f),
+                        start = androidx.compose.ui.geometry.Offset(filledW - edgeW * 0.5f, centerY - radius),
+                        end = androidx.compose.ui.geometry.Offset(filledW - edgeW * 0.5f, centerY + radius),
+                        strokeWidth = edgeW,
+                      )
+                    }
+                  }
+                }
               }
             }
             app.infinity.mpvz.preferences.SeekbarStyle.Wavy -> {
