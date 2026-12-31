@@ -407,10 +407,18 @@ class NativeMedia3Engine internal constructor(
     .setRenderersFactory(createRenderersFactory())
     .build()
 
+  @Volatile private var cachedAudioSessionId: Int = 0
+
+  @androidx.annotation.OptIn(UnstableApi::class)
+  private fun refreshCachedAudioSessionId() {
+    cachedAudioSessionId = runCatching { player.audioSessionId.takeIf { it > 0 } ?: 0 }.getOrDefault(0)
+  }
+
   init {
     // Output picks route through setPreferredAudioDevice, so this player must be registered or a
     // pick does nothing while the Media3 engine is the one playing.
     AudioOutputRouter.attach(player)
+    refreshCachedAudioSessionId()
   }
   private var attachedView: PlayerView? = null
   private var dynamicCrop = false
@@ -815,6 +823,10 @@ class NativeMedia3Engine internal constructor(
   }
 
   private val listener = object : Player.Listener {
+    @androidx.annotation.OptIn(UnstableApi::class)
+    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+      cachedAudioSessionId = audioSessionId.takeIf { it > 0 } ?: 0
+    }
     override fun onVideoSizeChanged(videoSize: VideoSize) {
       currentVideoSize = videoSize
       publishPlaybackSnapshot()
@@ -2482,8 +2494,7 @@ class NativeMedia3Engine internal constructor(
     if (loopASeconds != null && loopBSeconds != null) loopHandler.post(loopRunnable)
   }
 
-  @androidx.annotation.OptIn(UnstableApi::class)
-  fun audioSessionId(): Int = player.audioSessionId.takeIf { it > 0 } ?: 0
+  fun audioSessionId(): Int = if (isReleased) 0 else cachedAudioSessionId
 
   fun setSpeed(speed: Float, pitchCorrection: Boolean = true) {
     // Keep Native aligned with the shared speed sheet and ViewModel, both of which support up to
@@ -2702,6 +2713,7 @@ class NativeMedia3Engine internal constructor(
 
   fun release() {
     isReleased = true
+    cachedAudioSessionId = 0
     cancelChapterScan()
     surfaceCrop.release()
     clearLoop()

@@ -2148,7 +2148,7 @@ fun StandardSeekbar(
         .coerceIn(0f, (size.width - thumbWidthPx).coerceAtLeast(0f))
     val thumbSize = Size(thumbWidthPx, thumbHeightPx)
     val thumbTopLeft = Offset(thumbLeft, centerY - thumbHeightPx / 2f)
-    if (glass) {
+    if (liquidGlassEnabled) {
       val thumbRadius = thumbWidthPx / 2f
       // Local bounds make the specular highlight move with the thumb, not the screen center.
       inset(thumbTopLeft.x, thumbTopLeft.y,
