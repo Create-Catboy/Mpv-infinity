@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -695,6 +696,7 @@ private fun SeekbarContent(
             chapters = chapters,
             isPaused = paused,
             isScrubbing = isVisuallyInteracting,
+            glassEnabled = liquidGlassSurfaces,
             loopStart = loopStart,
             loopEnd = loopEnd,
             bufferDuration = bufferDuration,
@@ -1556,6 +1558,96 @@ private fun SquigglySeekbar(
   }
 }
 
+private fun DrawScope.drawSlimGlassLeadingFade(
+  playedPx: Float,
+  totalWidth: Float,
+  centerY: Float,
+  height: Float,
+  outerRadius: Float,
+  clipPath: Path,
+) {
+  if (playedPx <= 1f || height <= 0f) return
+  val fadeWidth = minOf(playedPx, 24.dp.toPx().coerceAtLeast(height * 2.2f))
+  val fadeStart = (playedPx - fadeWidth).coerceAtLeast(0f)
+  val rightRadius = if (playedPx >= totalWidth - 0.5f) outerRadius else 0f
+
+  clipPath.reset()
+  clipPath.addRoundRect(
+    androidx.compose.ui.geometry.RoundRect(
+      left = 0f,
+      top = centerY - outerRadius,
+      right = playedPx,
+      bottom = centerY + outerRadius,
+      topLeftCornerRadius = CornerRadius(outerRadius),
+      bottomLeftCornerRadius = CornerRadius(outerRadius),
+      topRightCornerRadius = CornerRadius(rightRadius),
+      bottomRightCornerRadius = CornerRadius(rightRadius),
+    ),
+  )
+
+  clipPath(clipPath) {
+    // Luminous frosted glass tip fading smoothly leftward into the solid played bar
+    drawRect(
+      brush =
+        Brush.horizontalGradient(
+          colorStops =
+            arrayOf(
+              0.00f to Color.Transparent,
+              0.42f to Color.White.copy(alpha = 0.22f),
+              0.78f to Color.White.copy(alpha = 0.56f),
+              1.00f to Color.White.copy(alpha = 0.84f),
+            ),
+          startX = fadeStart,
+          endX = playedPx,
+        ),
+      topLeft = Offset(fadeStart, centerY - outerRadius),
+      size = Size(fadeWidth, height),
+    )
+    // Curved top specular glass sheen fading into the solid line
+    drawRect(
+      brush =
+        Brush.horizontalGradient(
+          colorStops =
+            arrayOf(
+              0.00f to Color.Transparent,
+              0.50f to Color.White.copy(alpha = 0.28f),
+              1.00f to Color.White.copy(alpha = 0.68f),
+            ),
+          startX = fadeStart,
+          endX = playedPx,
+        ),
+      topLeft = Offset(fadeStart, centerY - outerRadius),
+      size = Size(fadeWidth, height * 0.46f),
+    )
+    // Subtle refractive bottom rim near the tip
+    val rimH = 1.dp.toPx().coerceAtLeast(1f)
+    drawRect(
+      brush =
+        Brush.horizontalGradient(
+          colorStops =
+            arrayOf(
+              0.00f to Color.Transparent,
+              0.60f to Color.White.copy(alpha = 0.16f),
+              1.00f to Color.White.copy(alpha = 0.42f),
+            ),
+          startX = fadeStart,
+          endX = playedPx,
+        ),
+      topLeft = Offset(fadeStart, centerY + outerRadius - rimH),
+      size = Size(fadeWidth, rimH),
+    )
+    if (playedPx < totalWidth - 0.5f) {
+      val edgeW = 1.2.dp.toPx().coerceAtLeast(1f)
+      drawLine(
+        color = Color.White.copy(alpha = 0.82f),
+        start = Offset(playedPx - edgeW * 0.5f, centerY - outerRadius),
+        end = Offset(playedPx - edgeW * 0.5f, centerY + outerRadius),
+        strokeWidth = edgeW,
+      )
+    }
+  }
+}
+
 @Composable
 private fun SlimSeekbar(
   positionProvider: () -> Float,
@@ -1563,6 +1655,7 @@ private fun SlimSeekbar(
   chapters: ImmutableList<Segment>,
   isPaused: Boolean,
   isScrubbing: Boolean,
+  glassEnabled: Boolean = true,
   loopStart: Float? = null,
   loopEnd: Float? = null,
   bufferDuration: Float? = null,
@@ -1609,6 +1702,7 @@ private fun SlimSeekbar(
   val unplayedColor = primaryColor.copy(alpha = 0.3f)
 
   val chapterStarts = remember(chapters) { chapters.map(Segment::start) }
+  val glassFadeClipPath = remember { Path() }
 
   Canvas(modifier = modifier.fillMaxWidth().height(48.dp)) {
     val currentPosition = positionProvider()
@@ -1641,6 +1735,17 @@ private fun SlimSeekbar(
       bufferedColor = primaryColor.copy(alpha = 0.55f),
       unplayedColor = unplayedColor,
     )
+
+    if (glassEnabled && playedPx > 0f) {
+      drawSlimGlassLeadingFade(
+        playedPx = playedPx,
+        totalWidth = totalWidth,
+        centerY = centerY,
+        height = height,
+        outerRadius = outerRadius,
+        clipPath = glassFadeClipPath,
+      )
+    }
 
     // A-B loop markers
     if (loopStart != null || loopEnd != null) {
@@ -1773,6 +1878,16 @@ fun SeekbarStylePreview(
               ),
             )
             drawPath(slimPath, primaryColor)
+            if (glassEnabled) {
+              drawSlimGlassLeadingFade(
+                playedPx = playedPx,
+                totalWidth = size.width,
+                centerY = centerY,
+                height = height,
+                outerRadius = radius,
+                clipPath = slimPath,
+              )
+            }
           }
         }
         SeekbarStyle.Standard -> {
@@ -1864,24 +1979,33 @@ fun SeekbarStylePreview(
 fun SeekbarStyleLivePreview(
   style: SeekbarStyle,
   useWavySeekbar: Boolean = true,
+  progress: Float? = null,
+  onProgressChange: ((Float) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  var previewProgress by remember(style) { mutableFloatStateOf(0.62f) }
+  var localProgress by remember(style) { mutableFloatStateOf(progress ?: 0.62f) }
+  val currentProgress = progress ?: localProgress
+  val updateProgress =
+    rememberUpdatedState<(Float) -> Unit> { next ->
+      val clamped = next.coerceIn(0f, 1f)
+      localProgress = clamped
+      onProgressChange?.invoke(clamped)
+    }
   SeekbarStylePreview(
     style = style,
-    progress = previewProgress,
+    progress = currentProgress,
     useWavySeekbar = useWavySeekbar,
     modifier = modifier.pointerInput(style) {
       detectHorizontalDragGestures(
         onDragStart = { offset ->
           if (size.width > 0) {
-            previewProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+            updateProgress.value(offset.x / size.width.toFloat())
           }
         },
         onHorizontalDrag = { change, _ ->
           change.consume()
           if (size.width > 0) {
-            previewProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+            updateProgress.value(change.position.x / size.width.toFloat())
           }
         },
       )

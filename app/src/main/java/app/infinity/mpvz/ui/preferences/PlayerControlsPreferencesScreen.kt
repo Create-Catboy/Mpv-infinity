@@ -41,6 +41,7 @@ import app.infinity.mpvz.ui.preferences.components.SettingsTopAppBar as TopAppBa
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -145,6 +146,7 @@ object PlayerControlsPreferencesScreen : Screen {
       ProvidePreferenceLocals {
         val (settingsListState, settingsHighlight) =
           rememberSettingsSearchList(PlayerControlsPreferencesScreen, MaterialTheme.colorScheme.primary)
+        val seekbarPreviewProgress = remember { mutableStateMapOf<SeekbarStyle, Float>() }
         LazyColumn(
           state = settingsListState,
           modifier =
@@ -236,6 +238,8 @@ object PlayerControlsPreferencesScreen : Screen {
                     SeekbarStyleLivePreview(
                       style = style,
                       useWavySeekbar = useWavySeekbar,
+                      progress = seekbarPreviewProgress[style] ?: 0.62f,
+                      onProgressChange = { seekbarPreviewProgress[style] = it },
                       modifier =
                         Modifier
                           .fillMaxWidth()
