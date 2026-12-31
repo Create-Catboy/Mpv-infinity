@@ -175,11 +175,12 @@ internal fun WaveVisualizerOverlay(
     var previous = 0L
     var beatWasActive = false
     var lastLiveSignalNanos = 0L
+    var rollingPeak = 0.32f
 
-    fun dynamicContrast(raw: Float): Float {
-      val v = raw.coerceIn(0f, 1f)
-      // Preserve real contrast between quiet passages and loud drops instead of compressing everything flat.
-      return (v * (0.28f + 0.72f * v)).coerceIn(0f, 1f)
+    fun shapeBand(raw: Float, peak: Float): Float {
+      val norm = (raw / peak.coerceAtLeast(0.20f)).coerceIn(0f, 1f)
+      // Keep clear contrast between quiet verses and loud drops without crushing normal audio to 2px.
+      return (norm * (0.38f + 0.62f * norm)).coerceIn(0f, 1f)
     }
 
     while (true) {
@@ -194,27 +195,21 @@ internal fun WaveVisualizerOverlay(
         val liveSignalFlowing = lastLiveSignalNanos != 0L && (now - lastLiveSignalNanos) < 600_000_000L
         liveSignalActive = liveSignalFlowing
 
-        val lowTarget = if (liveSignalFlowing) {
-          dynamicContrast(
-            features.subBass * 0.52f +
-              features.bass * 0.40f +
-              features.energy * 0.08f,
-          )
-        } else 0f
-        val midTarget = if (liveSignalFlowing) {
-          dynamicContrast(
-            features.lowMid * 0.30f +
-              features.mid * 0.56f +
-              features.energy * 0.14f,
-          )
-        } else 0f
-        val highTarget = if (liveSignalFlowing) {
-          dynamicContrast(
-            features.highMid * 0.30f +
-              features.treble * 0.54f +
-              features.spectralFlux.coerceIn(0f, 1f) * 0.22f,
-          )
-        } else 0f
+        val rawLow = (features.subBass * 0.54f + features.bass * 0.38f + features.energy * 0.08f).coerceIn(0f, 1f)
+        val rawMid = (features.lowMid * 0.30f + features.mid * 0.56f + features.energy * 0.14f).coerceIn(0f, 1f)
+        val rawHigh = (features.highMid * 0.30f + features.treble * 0.54f + features.spectralFlux.coerceIn(0f, 1f) * 0.22f).coerceIn(0f, 1f)
+        val frameBandMax = maxOf(rawLow, rawMid, rawHigh)
+        if (liveSignalFlowing) {
+          rollingPeak = if (frameBandMax > rollingPeak) {
+            rollingPeak + (frameBandMax - rollingPeak) * min(1f, dt * 8f)
+          } else {
+            (rollingPeak * exp(-0.55f * dt)).coerceAtLeast(0.22f)
+          }
+        }
+
+        val lowTarget = if (liveSignalFlowing) shapeBand(rawLow, rollingPeak) else 0f
+        val midTarget = if (liveSignalFlowing) shapeBand(rawMid, rollingPeak) else 0f
+        val highTarget = if (liveSignalFlowing) shapeBand(rawHigh, rollingPeak) else 0f
         val loudnessTarget = if (liveSignalFlowing) {
           (features.energy * 0.52f +
             features.subBass * 0.14f +
@@ -223,31 +218,30 @@ internal fun WaveVisualizerOverlay(
             features.treble * 0.08f).coerceIn(0f, 1f)
         } else 0f
 
-        // Fast attack on transients, smooth musical release so waves breathe with the song.
-        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 26f else 7.5f))
-        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 30f else 9.0f))
-        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 34f else 11.0f))
-        loudness += (loudnessTarget - loudness) * min(1f, dt * (if (loudnessTarget > loudness) 22f else 7.0f))
+        lowLevel += (lowTarget - lowLevel) * min(1f, dt * (if (lowTarget > lowLevel) 24f else 6.5f))
+        midLevel += (midTarget - midLevel) * min(1f, dt * (if (midTarget > midLevel) 28f else 8.0f))
+        highLevel += (highTarget - highLevel) * min(1f, dt * (if (highTarget > highLevel) 32f else 9.5f))
+        loudness += (loudnessTarget - loudness) * min(1f, dt * (if (loudnessTarget > loudness) 20f else 6.5f))
 
         val volumeTarget = features.volumeScale.coerceIn(0f, 1f)
         outputVolume += (volumeTarget - outputVolume) * min(1f, dt * 10f)
 
-        beatPulse *= exp(-6.5f * dt)
-        val beatActive = features.beat >= 0.42f
+        beatPulse *= exp(-5.8f * dt)
+        val beatActive = features.beat >= 0.40f
         if (beatActive && !beatWasActive) {
           beatPulse = 1f
         }
         beatWasActive = beatActive
 
-        val lowImpulse = (lowLevel + beatPulse * 0.32f).coerceIn(0f, 1.35f)
-        val midImpulse = (midLevel + beatPulse * 0.20f).coerceIn(0f, 1.25f)
-        val highImpulse = (highLevel + beatPulse * 0.16f).coerceIn(0f, 1.20f)
+        val lowImpulse = (lowLevel * 0.95f + beatPulse * 0.42f).coerceIn(0f, 1.45f)
+        val midImpulse = (midLevel * 0.92f + beatPulse * 0.28f).coerceIn(0f, 1.35f)
+        val highImpulse = (highLevel * 0.88f + beatPulse * 0.22f).coerceIn(0f, 1.28f)
 
-        // Propagate live audio impulses from the knob leftward at distinct organic speeds.
+        // Graceful, sculptural propagation from the knob toward the left end of the seekbar.
         val speedScale = ribbonSpeedMultiplier(loudness)
-        lowTrail.advance(dt, 9.5f * speedScale, lowImpulse)
-        midTrail.advance(dt, 12.5f * speedScale, midImpulse)
-        highTrail.advance(dt, 15.5f * speedScale, highImpulse)
+        lowTrail.advance(dt, 7.2f * speedScale, lowImpulse)
+        midTrail.advance(dt, 9.6f * speedScale, midImpulse)
+        highTrail.advance(dt, 12.0f * speedScale, highImpulse)
 
         frameNanos = now
       }
@@ -285,7 +279,7 @@ internal fun WaveVisualizerOverlay(
       return clamped * clamped * (3f - 2f * clamped)
     }
 
-    val effectiveVolumeGain = if (outputVolume <= 0.001f) 0f else (0.45f + 0.55f * outputVolume)
+    val effectiveVolumeGain = if (outputVolume <= 0.001f) 0f else (0.68f + 0.32f * outputVolume)
     val maxCeiling = (trackTop - 2.dp.toPx()).coerceAtLeast(0f)
     if (maxCeiling <= 0.5f || amplitudeFraction <= 0.005f || effectiveVolumeGain <= 0.001f) return@Canvas
 
@@ -311,15 +305,15 @@ internal fun WaveVisualizerOverlay(
         // u = 0 right at the knob (ribbonEnd), u = 1 at the left end of the seekbar (ribbonStart).
         val u = ((ribbonEnd - x) / ribbonSpan).coerceIn(0f, 1f)
         // Smooth emergence right out of the knob, then progressive settling down to 0 at the left end.
-        val knobTaper = smoothstep(u / 0.07f)
-        val leftSettle = exp(-decayRate * u) * smoothstep((1f - u) / 0.22f)
+        val knobTaper = smoothstep(u / 0.05f)
+        val leftSettle = exp(-decayRate * u) * smoothstep((1f - u) / 0.26f)
         val envelope = knobTaper * leftSettle
 
         val historyPos = (u * visibleSamples - trail.accum).coerceIn(0f, (TRAIL_SIZE - 1).toFloat())
         val impulse = trail.sampleCatmullRom(historyPos)
         val rawHeight = baseLift * impulse * envelope * amplitudeFraction * effectiveVolumeGain
         // Smooth tanh soft-knee guarantees rounded crests that NEVER clip flat at the ceiling.
-        val softHeight = maxCeiling * 0.92f * tanh(rawHeight / (maxCeiling * 0.85f))
+        val softHeight = maxCeiling * 0.94f * tanh(rawHeight / (maxCeiling * 0.78f))
         return trackTop - softHeight
       }
 
@@ -397,24 +391,24 @@ internal fun WaveVisualizerOverlay(
       path = lowRibbonPath,
       color = rearColor,
       trail = lowTrail,
-      baseLift = (26f * scale).dp.toPx(),
-      decayRate = 1.85f,
-      sampleSpacingDp = 24f,
+      baseLift = (30f * scale).dp.toPx(),
+      decayRate = 1.05f,
+      sampleSpacingDp = 26f,
     )
     drawTravelingRibbon(
       path = midRibbonPath,
       color = midColor,
       trail = midTrail,
-      baseLift = (21f * scale).dp.toPx(),
-      decayRate = 2.20f,
-      sampleSpacingDp = 20f,
+      baseLift = (24f * scale).dp.toPx(),
+      decayRate = 1.22f,
+      sampleSpacingDp = 21f,
     )
     drawTravelingRibbon(
       path = highRibbonPath,
       color = frontColor,
       trail = highTrail,
-      baseLift = (16f * scale).dp.toPx(),
-      decayRate = 2.55f,
+      baseLift = (19f * scale).dp.toPx(),
+      decayRate = 1.38f,
       sampleSpacingDp = 17f,
     )
   }

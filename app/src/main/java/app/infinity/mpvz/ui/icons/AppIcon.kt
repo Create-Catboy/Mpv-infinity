@@ -137,75 +137,73 @@ fun AnimatedFavoriteIcon(
 ) {
   val reduceMotion = LocalMotionPolicy.current.reduceMotion
   var previousFavorite by remember { mutableStateOf(isFavorite) }
-  val likeProgress = remember { Animatable(if (isFavorite) 1f else 0f) }
-  val unlikeProgress = remember { Animatable(0f) }
+  val scaleAnim = remember { Animatable(1f) }
+  val tiltAnim = remember { Animatable(0f) }
+  val burstAnim = remember { Animatable(0f) }
+  var showFilled by remember { mutableStateOf(isFavorite) }
 
   LaunchedEffect(isFavorite, reduceMotion) {
     if (isFavorite != previousFavorite) {
       previousFavorite = isFavorite
       if (reduceMotion) {
-        likeProgress.snapTo(if (isFavorite) 1f else 0f)
-        unlikeProgress.snapTo(0f)
+        showFilled = isFavorite
+        scaleAnim.snapTo(1f)
+        tiltAnim.snapTo(0f)
+        burstAnim.snapTo(0f)
       } else if (isFavorite) {
-        unlikeProgress.snapTo(0f)
-        likeProgress.snapTo(0f)
-        likeProgress.animateTo(
-          targetValue = 1f,
-          animationSpec = tween(durationMillis = 680, easing = LinearEasing),
-        )
+        // Tactile anticipation dip -> continuous bouncy spring pop + outward ring & sparkles.
+        scaleAnim.animateTo(0.76f, tween(durationMillis = 75, easing = LinearEasing))
+        showFilled = true
+        burstAnim.snapTo(0f)
+        kotlinx.coroutines.coroutineScope {
+          launch {
+            scaleAnim.animateTo(
+              targetValue = 1.24f,
+              animationSpec = tween(durationMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            )
+            scaleAnim.animateTo(
+              targetValue = 1f,
+              animationSpec = spring(dampingRatio = 0.44f, stiffness = 460f),
+            )
+          }
+          launch {
+            tiltAnim.animateTo(-9f, tween(durationMillis = 95, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            tiltAnim.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 380f))
+          }
+          launch {
+            burstAnim.animateTo(
+              targetValue = 1f,
+              animationSpec = tween(durationMillis = 420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            )
+            burstAnim.snapTo(0f)
+          }
+        }
       } else {
-        likeProgress.snapTo(0f)
-        unlikeProgress.snapTo(0f)
-        unlikeProgress.animateTo(
-          targetValue = 1f,
-          animationSpec = tween(durationMillis = 320, easing = LinearEasing),
-        )
-        unlikeProgress.snapTo(0f)
+        // Clean, restrained un-favorite settle.
+        showFilled = false
+        burstAnim.snapTo(0f)
+        tiltAnim.snapTo(0f)
+        scaleAnim.animateTo(0.84f, tween(durationMillis = 85, easing = LinearEasing))
+        scaleAnim.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 500f))
       }
-    }
-  }
-
-  val t = likeProgress.value
-  val u = unlikeProgress.value
-  val isLiking = isFavorite && t > 0f && t < 1f
-  val isUnliking = !isFavorite && u > 0f && u < 1f
-
-  val showFilledHeart = if (isLiking) t >= 0.18f else isFavorite
-
-  var sx = 1f
-  var sy = 1f
-  var shakeFraction = 0f
-
-  if (isLiking) {
-    if (t < 0.18f) {
-      val p = (t / 0.18f).coerceIn(0f, 1f)
-      val eased = if (p < 0.5f) 2f * p * p else 1f - (-2f * p + 2f) * (-2f * p + 2f) / 2f
-      sx = 1f + 0.14f * eased
-      sy = 1f - 0.22f * eased
     } else {
-      val p = ((t - 0.18f) / 0.82f).coerceIn(0f, 1f)
-      val osc = (exp(-5.8 * p) * cos(14.0 * p)).toFloat()
-      sx = 1f - 0.22f * osc
-      sy = 1f + 0.26f * osc
+      showFilled = isFavorite
     }
-  } else if (isUnliking) {
-    val p = u.coerceIn(0f, 1f)
-    val deflate = 1f - (sin(p * PI) * 0.16).toFloat()
-    sx = deflate
-    sy = deflate
-    shakeFraction = (sin(p * PI * 3.0) * (1.0 - p) * 0.10).toFloat()
   }
 
-  val animatedTint by animateColorAsState(
-    targetValue = if (showFilledHeart) activeTint else inactiveTint,
-    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 140),
+  val burst = burstAnim.value
+  val heartFlashColor = Color(0xFFFF4D79)
+  val baseTint by animateColorAsState(
+    targetValue = if (showFilled) activeTint else inactiveTint,
+    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 160),
     label = "favorite_heart_tint",
   )
-
-  val sheenProgress = if (isLiking && t in 0.28f..0.90f) {
-    ((t - 0.28f) / 0.62f).coerceIn(0f, 1f)
+  // Brief warm rose bloom during the pop so even white hearts visibly light up on favorite.
+  val renderedTint = if (burst > 0f && showFilled) {
+    val flashWeight = ((1f - burst) * 0.72f).coerceIn(0f, 0.72f)
+    androidx.compose.ui.graphics.lerp(baseTint, heartFlashColor, flashWeight)
   } else {
-    0f
+    baseTint
   }
 
   Box(
@@ -214,63 +212,56 @@ fun AnimatedFavoriteIcon(
       .graphicsLayer { clip = false },
     contentAlignment = Alignment.Center,
   ) {
-    if (isLiking && t > 0.14f) {
+    if (burst > 0.001f && burst < 0.999f) {
       Canvas(
         modifier = Modifier
           .size(size)
           .graphicsLayer { clip = false },
       ) {
-        val gp = ((t - 0.14f) / 0.86f).coerceIn(0f, 1f)
-        val easedGp = 1f - (1f - gp) * (1f - gp) * (1f - gp)
-        val glowAlpha = (sin(gp * PI) * 0.44).toFloat().coerceIn(0f, 1f)
-        if (glowAlpha > 0.01f) {
-          val center = Offset(this.size.width / 2f, this.size.height / 2f)
-          val glowRadius = this.size.minDimension * (0.62f + 0.36f * easedGp)
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        val maxR = this.size.minDimension * 0.72f
+        val ringAlpha = ((1f - burst) * (1f - burst) * 0.75f).coerceIn(0f, 1f)
+        if (ringAlpha > 0.01f) {
+          val ringR = this.size.minDimension * (0.28f + 0.44f * burst)
           drawCircle(
-            brush = Brush.radialGradient(
-              colors = listOf(activeTint.copy(alpha = glowAlpha), Color.Transparent),
-              center = center,
-              radius = glowRadius,
-            ),
-            radius = glowRadius,
+            color = heartFlashColor.copy(alpha = ringAlpha),
+            radius = ringR,
             center = center,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+              width = (2.2.dp.toPx() * (1f - burst * 0.7f)).coerceAtLeast(0.6f),
+            ),
           )
+        }
+        val sparkAlpha = (sin(burst * PI) * 0.92).toFloat().coerceIn(0f, 1f)
+        if (sparkAlpha > 0.01f) {
+          val sparkCount = 6
+          val sparkDist = this.size.minDimension * (0.34f + 0.44f * burst)
+          val sparkRadius = (2.0.dp.toPx() * (1f - burst * 0.65f)).coerceAtLeast(0.6f)
+          for (i in 0 until sparkCount) {
+            val angle = (i * (2.0 * PI / sparkCount)) - (PI / 2.0)
+            val sx = center.x + (cos(angle) * sparkDist).toFloat()
+            val sy = center.y + (sin(angle) * sparkDist).toFloat()
+            val dotColor = if (i % 2 == 0) heartFlashColor else activeTint
+            drawCircle(
+              color = dotColor.copy(alpha = sparkAlpha),
+              radius = sparkRadius.coerceAtMost(maxR),
+              center = Offset(sx, sy),
+            )
+          }
         }
       }
     }
 
     MaterialIcon(
-      imageVector = (if (showFilledHeart) Icons.RoundedFilled.Favorite else Icons.RoundedFilled.FavoriteBorder).resolve(false),
+      imageVector = (if (showFilled) Icons.RoundedFilled.Favorite else Icons.RoundedFilled.FavoriteBorder).resolve(false),
       contentDescription = contentDescription,
-      tint = animatedTint,
+      tint = renderedTint,
       modifier = Modifier
         .size(size)
         .graphicsLayer {
-          scaleX = sx
-          scaleY = sy
-          translationX = shakeFraction * this.size.width
-          compositingStrategy = if (sheenProgress > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-        }
-        .drawWithContent {
-          drawContent()
-          if (sheenProgress > 0f && sheenProgress < 1f) {
-            val easedSp = 1f - (1f - sheenProgress) * (1f - sheenProgress) * (1f - sheenProgress)
-            val sweepX = (-0.65f + 2.30f * easedSp) * this.size.width
-            val bandHalf = this.size.width * 0.36f
-            val sheenAlpha = (sin(sheenProgress * PI) * 0.58).toFloat().coerceIn(0f, 1f)
-            drawRect(
-              brush = Brush.linearGradient(
-                colors = listOf(
-                  Color.Transparent,
-                  Color.White.copy(alpha = sheenAlpha),
-                  Color.Transparent,
-                ),
-                start = Offset(sweepX - bandHalf, 0f),
-                end = Offset(sweepX + bandHalf, this.size.height),
-              ),
-              blendMode = BlendMode.SrcAtop,
-            )
-          }
+          scaleX = scaleAnim.value
+          scaleY = scaleAnim.value
+          rotationZ = tiltAnim.value
         },
     )
   }
