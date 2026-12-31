@@ -116,8 +116,14 @@ import app.infinity.mpvz.R
 import app.infinity.mpvz.domain.thumbnail.EmbeddedArtworkResolver
 import app.infinity.mpvz.domain.thumbnail.MusicArtworkPolicy
 import app.infinity.mpvz.preferences.AppearancePreferences
+import androidx.compose.ui.graphics.drawscope.clipPath
 import app.infinity.mpvz.ui.player.controls.components.drawGlassSeekbarCircleKnob
 import app.infinity.mpvz.ui.player.controls.components.drawGlassSeekbarPillKnob
+import app.infinity.mpvz.ui.player.controls.components.drawNormalSeekbarMorphKnob
+import app.infinity.mpvz.ui.player.controls.components.drawSlimGlassFunnelTip
+import app.infinity.mpvz.ui.player.controls.components.drawStandardSeekbarMorphKnob
+import app.infinity.mpvz.ui.player.controls.components.drawThickSeekbarMorphKnob
+import app.infinity.mpvz.ui.player.controls.components.drawWavySeekbarMorphKnob
 import app.infinity.mpvz.preferences.PlayerPreferences
 import app.infinity.mpvz.preferences.preference.collectAsState
 import app.infinity.mpvz.ui.browser.NavigationBarState
@@ -1359,6 +1365,12 @@ private fun MiniPlayerGlassWavySeekbar(
     }
   }
   val wavyPath = remember { androidx.compose.ui.graphics.Path() }
+  val morphAuxPath = remember { androidx.compose.ui.graphics.Path() }
+  val knobMorph by animateFloatAsState(
+    targetValue = if (scrubFraction != null) 1f else 0f,
+    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+    label = "mini_seekbar_knob_morph",
+  )
 
   Box(
     modifier = Modifier
@@ -1422,20 +1434,15 @@ private fun MiniPlayerGlassWavySeekbar(
                   cornerRadius = corner,
                 )
               }
-              val thumbR = (if (isScrubbing) 6.dp else 4.5.dp).toPx()
+              val thumbR = 4.5.dp.toPx()
               val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
-              if (glassEnabled) {
-                drawGlassSeekbarCircleKnob(
-                  center = androidx.compose.ui.geometry.Offset(thumbX, centerY),
-                  radius = thumbR,
-                )
-              } else {
-                drawCircle(
-                  color = accentColor,
-                  radius = thumbR,
-                  center = androidx.compose.ui.geometry.Offset(thumbX, centerY),
-                )
-              }
+              drawNormalSeekbarMorphKnob(
+                center = androidx.compose.ui.geometry.Offset(thumbX, centerY),
+                baseRadius = thumbR,
+                morph = knobMorph,
+                glassEnabled = glassEnabled,
+                accentColor = accentColor,
+              )
             }
             app.infinity.mpvz.preferences.SeekbarStyle.Standard -> {
               val trackH = (if (isScrubbing) 6.dp else 5.dp).toPx()
@@ -1462,7 +1469,17 @@ private fun MiniPlayerGlassWavySeekbar(
                 )
               }
               val thumbLeft = (filledW - thumbW / 2f).coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
-              if (glassEnabled) {
+              if (knobMorph > 0.005f) {
+                drawStandardSeekbarMorphKnob(
+                  centerX = filledW,
+                  centerY = centerY,
+                  baseWidth = thumbW,
+                  baseHeight = thumbH,
+                  morph = knobMorph,
+                  glassEnabled = glassEnabled,
+                  accentColor = accentColor,
+                )
+              } else if (glassEnabled) {
                 drawGlassSeekbarPillKnob(
                   topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
                   size = Size(thumbW, thumbH),
@@ -1500,7 +1517,18 @@ private fun MiniPlayerGlassWavySeekbar(
                 )
               }
               val thumbLeft = (filledW - thumbW / 2f).coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
-              if (glassEnabled) {
+              if (knobMorph > 0.005f) {
+                drawThickSeekbarMorphKnob(
+                  centerX = filledW,
+                  centerY = centerY,
+                  baseWidth = thumbW,
+                  baseHeight = trackH,
+                  morph = knobMorph,
+                  glassEnabled = glassEnabled,
+                  accentColor = accentColor,
+                  path = morphAuxPath,
+                )
+              } else if (glassEnabled) {
                 drawGlassSeekbarPillKnob(
                   topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - radius),
                   size = Size(thumbW, trackH),
@@ -1524,25 +1552,46 @@ private fun MiniPlayerGlassWavySeekbar(
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
               )
               if (filledW > 0f) {
-                val endR = if (filledW >= size.width - 0.5f) radius else 0f
-                wavyPath.reset()
-                wavyPath.addRoundRect(
-                  androidx.compose.ui.geometry.RoundRect(
-                    left = 0f,
-                    top = centerY - radius,
-                    right = filledW,
-                    bottom = centerY + radius,
-                    topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
-                    bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
-                    topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(endR),
-                    bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(endR),
-                  ),
-                )
-                drawPath(wavyPath, accentColor)
-                if (glassEnabled && filledW > 1f) {
+                val funnelW =
+                  if (knobMorph > 0.005f) {
+                    minOf(filledW, (20.dp.toPx() + 8.dp.toPx() * knobMorph).coerceAtLeast(trackH * 2.4f))
+                  } else {
+                    0f
+                  }
+                val solidRight = if (knobMorph > 0.005f) (filledW - funnelW).coerceAtLeast(0f) else filledW
+                if (solidRight > 0f) {
+                  val endR = if (solidRight >= size.width - 0.5f) radius else 0f
+                  wavyPath.reset()
+                  wavyPath.addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                      left = 0f,
+                      top = centerY - radius,
+                      right = solidRight,
+                      bottom = centerY + radius,
+                      topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                      bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                      topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(endR),
+                      bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(endR),
+                    ),
+                  )
+                  drawPath(wavyPath, accentColor)
+                }
+                if (knobMorph > 0.005f) {
+                  drawSlimGlassFunnelTip(
+                    playedPx = filledW,
+                    totalWidth = size.width,
+                    centerY = centerY,
+                    height = trackH,
+                    outerRadius = radius,
+                    accentColor = accentColor,
+                    morph = knobMorph,
+                    funnelPath = wavyPath,
+                    rimPath = morphAuxPath,
+                  )
+                } else if (glassEnabled && filledW > 1f) {
                   val fadeW = minOf(filledW, 20.dp.toPx().coerceAtLeast(trackH * 2.2f))
                   val fadeStart = (filledW - fadeW).coerceAtLeast(0f)
-                  androidx.compose.ui.graphics.drawscope.clipPath(wavyPath) {
+                  clipPath(wavyPath) {
                     drawRect(
                       brush =
                         Brush.horizontalGradient(
@@ -1638,20 +1687,16 @@ private fun MiniPlayerGlassWavySeekbar(
                   ),
                 )
               }
-              val thumbLeft = (filledW - thumbW / 2f).coerceIn(0f, (size.width - thumbW).coerceAtLeast(0f))
-              if (glassEnabled) {
-                drawGlassSeekbarPillKnob(
-                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
-                  size = Size(thumbW, thumbH),
-                )
-              } else {
-                drawRoundRect(
-                  color = accentColor,
-                  topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
-                  size = Size(thumbW, thumbH),
-                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW / 2f),
-                )
-              }
+              drawWavySeekbarMorphKnob(
+                centerX = filledW,
+                centerY = centerY,
+                baseWidth = thumbW,
+                baseHalfHeight = thumbH / 2f,
+                morph = knobMorph,
+                glassEnabled = glassEnabled,
+                accentColor = accentColor,
+                path = morphAuxPath,
+              )
             }
           }
         },
