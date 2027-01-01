@@ -1573,7 +1573,7 @@ private fun MiniPlayerGlassWavySeekbar(
               if (filledW > 0f) {
                 val funnelW =
                   if (knobMorph > 0.005f) {
-                    minOf(filledW, (24.dp.toPx() + 10.dp.toPx() * knobMorph).coerceAtLeast(trackH * 2.6f))
+                    minOf(filledW, (18.dp.toPx() + 4.dp.toPx() * knobMorph).coerceAtLeast(trackH * 1.9f))
                   } else {
                     0f
                   }

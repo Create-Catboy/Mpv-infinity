@@ -311,11 +311,29 @@ internal fun WaveVisualizerOverlay(
       val glassBottom: Color
       val rimColor: Color
       if (isLightSurface) {
-        val richTint = lerp(tint, Color.Black, 0.24f)
-        glassTop = lerp(richTint, Color.White, 0.10f).copy(alpha = (topAlpha + 0.16f).coerceAtMost(0.76f))
-        glassMid = richTint.copy(alpha = (midAlpha + 0.18f).coerceAtMost(0.66f))
-        glassBottom = lerp(tint, Color.Black, 0.34f).copy(alpha = (bottomAlpha + 0.18f).coerceAtMost(0.80f))
-        rimColor = lerp(tint, Color.Black, 0.40f).copy(alpha = (rimAlpha * 0.85f).coerceIn(0.45f, 0.78f))
+        val luma = tint.luminance()
+        val vivid =
+          Color(
+            red = (luma + (tint.red - luma) * 1.55f).coerceIn(0f, 1f),
+            green = (luma + (tint.green - luma) * 1.55f).coerceIn(0f, 1f),
+            blue = (luma + (tint.blue - luma) * 1.55f).coerceIn(0f, 1f),
+            alpha = 1f,
+          )
+        val jewelTint =
+          if (vivid.luminance() > 0.62f) {
+            Color(
+              red = (vivid.red * 0.82f).coerceIn(0f, 1f),
+              green = (vivid.green * 0.82f).coerceIn(0f, 1f),
+              blue = (vivid.blue * 0.86f).coerceIn(0f, 1f),
+              alpha = 1f,
+            )
+          } else {
+            vivid
+          }
+        glassTop = lerp(jewelTint, Color.White, 0.42f).copy(alpha = (topAlpha + 0.06f).coerceAtMost(0.64f))
+        glassMid = jewelTint.copy(alpha = (midAlpha + 0.08f).coerceAtMost(0.48f))
+        glassBottom = jewelTint.copy(alpha = (bottomAlpha + 0.08f).coerceAtMost(0.66f))
+        rimColor = lerp(jewelTint, Color.White, 0.22f).copy(alpha = (rimAlpha * 0.78f).coerceIn(0.42f, 0.68f))
       } else {
         glassTop = lerp(tint, Color.White, 0.34f).copy(alpha = topAlpha)
         glassMid = tint.copy(alpha = midAlpha)
@@ -343,7 +361,7 @@ internal fun WaveVisualizerOverlay(
         drawRect(
           brush =
             Brush.verticalGradient(
-              colors = listOf(Color.White.copy(alpha = if (isLightSurface) 0.28f else 0.24f), Color.Transparent),
+              colors = listOf(Color.White.copy(alpha = if (isLightSurface) 0.56f else 0.24f), Color.Transparent),
               startY = topY,
               endY = topY + sheenHeight,
             ),

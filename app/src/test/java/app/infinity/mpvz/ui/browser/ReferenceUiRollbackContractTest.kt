@@ -34,7 +34,7 @@ class ReferenceUiRollbackContractTest {
       // Native follow-up: loading-ahead does not show a buffering spinner while Media3 is playing.
       "app/src/main/java/app/infinity/mpvz/ui/player/controls/PlayerControls.kt" to "b0bd968714b76a6ef3b12eb0da34bbdb947fa88df685e821b7da1a496bdd11d7" /* Decoder sheet shows only concrete engines; the per-video override reset action was removed at the user's request (engine selection itself is unchanged). Legacy catalog playback flag removed from player chrome; badge size and mpv named-color parser updates; translated overlay removed with the old cue translator; repeat/shuffle overlay reflects the real session state; compact lock button replaces the slide-to-unlock pill; statistics overlay raises gpu-next log level only while visible; Jellyfin chapter fallback derives the current chapter from playback position and seeks by chapter start when MPV reports no embedded chapters */,
       // Owner follow-up: music uses its legacy visual rail while video retains the global-glass path.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "b90419dababcd9ba31383dda36f5cba8431fa2fa2ce89bffb3b994ba0ac84ac7",
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "0ca1428241e3c8507b290245e5e710815215f8220b81c360bdcb254b0543fdcd",
       // Build 1910: shared rimLight/thick-surface routing is intentionally owned by this stream.
       // Build 1910 integration: union of the rim-light routing and thickSurface stream edits.
       // Owner follow-up: rounded player panes preserve the press shadow and inherit global glass tuning.

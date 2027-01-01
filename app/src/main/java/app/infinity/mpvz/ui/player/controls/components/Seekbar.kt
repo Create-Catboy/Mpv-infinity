@@ -625,7 +625,7 @@ private fun SeekbarContent(
   ) {
     val waveSeekbarActive = showWavyVisualizer && waveFeatures != null && wavePalette != null
     if (waveSeekbarActive) {
-      val waveTrackHeight = if (seekbarStyle == SeekbarStyle.Wavy) 5.dp else overlayTrackHeight
+      val waveTrackHeight = if (seekbarStyle == SeekbarStyle.Wavy) 7.dp else overlayTrackHeight
       WaveVisualizerOverlay(
         palette = wavePalette!!,
         isSheetOpen = waveSheetOpen,
@@ -639,13 +639,21 @@ private fun SeekbarContent(
         modifier = Modifier.matchParentSize(),
       )
     }
-    // Visual seekbar (smaller, centered) - always drawn on top of the wave
+    if (liquidGlassSurfaces && glassTrackEnabled) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .playerGlassPane(enabled = true, cornerRadius = 999.dp),
+      )
+    }
+    // Visual seekbar (drawn on top of the glass pill so morphing knobs can cross its borders)
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .height(32.dp)
-          .playerGlassPane(enabled = liquidGlassSurfaces && glassTrackEnabled, cornerRadius = 999.dp),
+          .height(32.dp),
       contentAlignment = Alignment.Center,
     ) {
       when (seekbarStyle) {
@@ -1366,16 +1374,16 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
 ) {
   val m = morph.coerceIn(0f, 1f)
   if (playedPx <= 1f || height <= 0f) return
-  val funnelW = minOf(playedPx, lerpF(24.dp.toPx(), 34.dp.toPx(), m).coerceAtLeast(height * 2.6f))
+  val funnelW = minOf(playedPx, lerpF(18.dp.toPx(), 22.dp.toPx(), m).coerceAtLeast(height * 1.9f))
   val funnelStart = (playedPx - funnelW).coerceAtLeast(0f)
   val overlapStart = (funnelStart - 1.dp.toPx()).coerceAtLeast(0f)
-  val flare = lerpF(0f, (height * 0.44f).coerceIn(4.dp.toPx(), 6.5.dp.toPx()), m)
+  val flare = lerpF(0f, (height * 0.30f).coerceIn(2.8.dp.toPx(), 4.2.dp.toPx()), m)
   val topAtStart = centerY - outerRadius
   val botAtStart = centerY + outerRadius
   val topAtEnd = centerY - outerRadius - flare
   val botAtEnd = centerY + outerRadius + flare
-  val c1x = funnelStart + funnelW * 0.52f
-  val c2x = funnelStart + funnelW * 0.80f
+  val c1x = funnelStart + funnelW * 0.64f
+  val c2x = funnelStart + funnelW * 0.90f
 
   funnelPath.reset()
   funnelPath.moveTo(overlapStart, topAtStart)
@@ -1384,14 +1392,14 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
     c1x,
     topAtStart,
     c2x,
-    lerpF(topAtStart, topAtEnd, 0.90f),
+    lerpF(topAtStart, topAtEnd, 0.28f),
     playedPx,
     topAtEnd,
   )
   funnelPath.lineTo(playedPx, botAtEnd)
   funnelPath.cubicTo(
     c2x,
-    lerpF(botAtStart, botAtEnd, 0.90f),
+    lerpF(botAtStart, botAtEnd, 0.28f),
     c1x,
     botAtStart,
     funnelStart,
@@ -1445,14 +1453,14 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
     c1x,
     topAtStart,
     c2x,
-    lerpF(topAtStart, topAtEnd, 0.90f),
+    lerpF(topAtStart, topAtEnd, 0.28f),
     playedPx,
     topAtEnd,
   )
   rimPath.lineTo(playedPx, botAtEnd)
   rimPath.cubicTo(
     c2x,
-    lerpF(botAtStart, botAtEnd, 0.90f),
+    lerpF(botAtStart, botAtEnd, 0.28f),
     c1x,
     botAtStart,
     funnelStart,
@@ -1744,7 +1752,7 @@ private fun SquigglySeekbar(
         .height(48.dp),
   ) {
     val currentPosition = positionProvider()
-    val strokeWidth = 5.dp.toPx()
+    val strokeWidth = (if (useWavySeekbar) 5.dp else 7.dp).toPx()
     val progress = if (duration > 0f && currentPosition.isFinite()) (currentPosition / duration).coerceIn(0f, 1f) else 0f
     val totalWidth = size.width
     val totalProgressPx = totalWidth * progress
@@ -1982,7 +1990,7 @@ private fun SquigglySeekbar(
     }
 
     // Vertical Bar Thumb morphing into transparent left-centered arc on seek
-    val barHalfHeight = (lineAmplitude + strokeWidth)
+    val barHalfHeight = maxOf(lineAmplitude + strokeWidth, 10.dp.toPx())
     val barWidth = 5.dp.toPx()
     if (barHalfHeight > 0.5f) {
       drawWavySeekbarMorphKnob(
@@ -2210,7 +2218,7 @@ private fun SlimSeekbar(
 
     val funnelW =
       if (knobMorph > 0.005f) {
-        minOf(playedPx, lerpF(24.dp.toPx(), 34.dp.toPx(), knobMorph).coerceAtLeast(height * 2.6f))
+        minOf(playedPx, lerpF(18.dp.toPx(), 22.dp.toPx(), knobMorph).coerceAtLeast(height * 1.9f))
       } else {
         0f
       }
@@ -2384,7 +2392,7 @@ fun SeekbarStylePreview(
           if (playedPx > 0f) {
             val funnelW =
               if (knobMorph > 0.005f) {
-                minOf(playedPx, lerpF(24.dp.toPx(), 34.dp.toPx(), knobMorph).coerceAtLeast(height * 2.6f))
+                minOf(playedPx, lerpF(18.dp.toPx(), 22.dp.toPx(), knobMorph).coerceAtLeast(height * 1.9f))
               } else {
                 0f
               }
