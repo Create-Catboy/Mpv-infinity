@@ -147,8 +147,10 @@ object PlayerControlsPreferencesScreen : Screen {
         val (settingsListState, settingsHighlight) =
           rememberSettingsSearchList(PlayerControlsPreferencesScreen, MaterialTheme.colorScheme.primary)
         val seekbarPreviewProgress = remember { mutableStateMapOf<SeekbarStyle, Float>() }
+        var isDraggingSeekbarPreview by remember { mutableStateOf(false) }
         LazyColumn(
           state = settingsListState,
+          userScrollEnabled = !isDraggingSeekbarPreview,
           modifier =
             Modifier
               .fillMaxSize()
@@ -240,6 +242,7 @@ object PlayerControlsPreferencesScreen : Screen {
                       useWavySeekbar = useWavySeekbar,
                       progress = seekbarPreviewProgress[style] ?: 0.62f,
                       onProgressChange = { seekbarPreviewProgress[style] = it },
+                      onDragStateChange = { isDraggingSeekbarPreview = it },
                       modifier =
                         Modifier
                           .fillMaxWidth()

@@ -57,7 +57,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -183,6 +186,8 @@ private fun DrawScope.drawSeekbarTrackSegments(
   playedColor: Color,
   bufferedColor: Color,
   unplayedColor: Color,
+  skipStartPx: Float = -1f,
+  skipEndPx: Float = -1f,
 ) {
   if (trackHeight <= 0f || size.width <= 0f || segments.isEmpty()) return
 
@@ -263,13 +268,24 @@ private fun DrawScope.drawSeekbarTrackSegments(
     }
   }
 
+  val hasSkip = skipStartPx >= 0f && skipEndPx > skipStartPx
   // Base pill always owns the true outer shape. Progress and cache are overlays.
-  drawRange(0f, size.width, unplayedColor)
+  if (hasSkip) {
+    if (skipStartPx > 0f) {
+      drawRange(0f, skipStartPx, unplayedColor)
+    }
+    if (skipEndPx < size.width) {
+      drawRange(skipEndPx, size.width, unplayedColor)
+    }
+  } else {
+    drawRange(0f, size.width, unplayedColor)
+  }
 
   // Cache/read-ahead gets a rounded terminal cap while the base remains visible
   // underneath its curved corners. This is the piece that was flat previously.
-  if (bufferedPx > playedPx) {
-    drawRange(playedPx, bufferedPx, bufferedColor, roundRangeEnd = true)
+  val bufferStartPx = if (hasSkip) maxOf(playedPx, skipEndPx) else playedPx
+  if (bufferedPx > bufferStartPx) {
+    drawRange(bufferStartPx, bufferedPx, bufferedColor, roundRangeEnd = true)
   }
 
   if (playedPx > 0f) {
@@ -1273,10 +1289,9 @@ internal fun DrawScope.drawThickSeekbarMorphKnob(
   val a = alpha.coerceIn(0f, 1f)
   if (baseWidth <= 0.5f || baseHeight <= 0.5f || a <= 0.01f) return
 
-  val topR = lerpF(baseWidth * 0.5f, (baseWidth * 0.92f).coerceAtLeast(3.2.dp.toPx()), m)
-  val botR = lerpF(baseWidth * 0.5f, (baseWidth * 0.44f).coerceAtLeast(1.6.dp.toPx()), m)
-  val dotR = lerpF(baseWidth * 0.5f, (baseWidth * 0.65f).coerceAtLeast(2.3.dp.toPx()), m)
-  val maxR = maxOf(topR, dotR)
+  val topR = lerpF(baseWidth * 0.5f, (baseWidth * 1.45f).coerceAtLeast(5.0.dp.toPx()), m)
+  val botR = lerpF(baseWidth * 0.5f, (baseWidth * 0.55f).coerceAtLeast(2.1.dp.toPx()), m)
+  val maxR = maxOf(topR, botR)
   val cx =
     if (size.width > maxR * 2f) {
       centerX.coerceIn(maxR, size.width - maxR)
@@ -1284,10 +1299,8 @@ internal fun DrawScope.drawThickSeekbarMorphKnob(
       size.width / 2f
     }
 
-  val dotCenterY = lerpF(centerY + baseHeight * 0.25f, centerY + baseHeight * 0.34f, m)
-  val gap = lerpF(0f, (baseHeight * 0.14f).coerceAtLeast(2.dp.toPx()), m)
-  val stemBottomY = lerpF(centerY + baseHeight * 0.5f, dotCenterY - dotR - gap, m)
-  val stemTopY = lerpF(centerY - baseHeight * 0.5f, centerY - baseHeight * 0.88f, m)
+  val stemTopY = lerpF(centerY - baseHeight * 0.5f, centerY - baseHeight * 1.45f, m)
+  val stemBottomY = lerpF(centerY + baseHeight * 0.5f, centerY + baseHeight * 0.65f, m)
   val topArcCy = (stemTopY + topR).coerceAtMost(stemBottomY - botR - 0.5f)
   val botArcCy = (stemBottomY - botR).coerceAtLeast(topArcCy + 0.5f)
 
@@ -1317,7 +1330,7 @@ internal fun DrawScope.drawThickSeekbarMorphKnob(
           baseColor.copy(alpha = lerpF(if (glassEnabled) 0.88f else 1f, 0.20f, m) * a),
         ),
       startY = stemTopY,
-      endY = dotCenterY + dotR,
+      endY = stemBottomY,
     )
   val strokeBrush =
     Brush.verticalGradient(
@@ -1327,51 +1340,17 @@ internal fun DrawScope.drawThickSeekbarMorphKnob(
           baseColor.copy(alpha = lerpF(0.42f, 0.48f, m) * a),
         ),
       startY = stemTopY,
-      endY = dotCenterY + dotR,
+      endY = stemBottomY,
     )
   val strokeStyle =
     Stroke(
-      width = lerpF(0.9f, 1.25f, m).dp.toPx(),
+      width = lerpF(0.9f, 1.3f, m).dp.toPx(),
       cap = StrokeCap.Round,
       join = StrokeJoin.Round,
     )
 
   drawPath(path = path, brush = fillBrush)
   drawPath(path = path, brush = strokeBrush, style = strokeStyle)
-
-  val dotAlpha = ((m - 0.08f) / 0.25f).coerceIn(0f, 1f) * a
-  if (dotAlpha > 0.01f) {
-    drawCircle(
-      brush =
-        Brush.verticalGradient(
-          colors =
-            listOf(
-              baseColor.copy(alpha = 0.24f * dotAlpha),
-              baseColor.copy(alpha = 0.10f * dotAlpha),
-              baseColor.copy(alpha = 0.20f * dotAlpha),
-            ),
-          startY = dotCenterY - dotR,
-          endY = dotCenterY + dotR,
-        ),
-      radius = dotR,
-      center = Offset(cx, dotCenterY),
-    )
-    drawCircle(
-      brush =
-        Brush.verticalGradient(
-          colors =
-            listOf(
-              baseColor.copy(alpha = 0.92f * dotAlpha),
-              baseColor.copy(alpha = 0.48f * dotAlpha),
-            ),
-          startY = dotCenterY - dotR,
-          endY = dotCenterY + dotR,
-        ),
-      radius = dotR,
-      center = Offset(cx, dotCenterY),
-      style = strokeStyle,
-    )
-  }
 }
 
 internal fun DrawScope.drawSlimGlassFunnelTip(
@@ -1387,7 +1366,7 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
 ) {
   val m = morph.coerceIn(0f, 1f)
   if (playedPx <= 1f || height <= 0f) return
-  val funnelW = minOf(playedPx, lerpF(24.dp.toPx(), 32.dp.toPx(), m).coerceAtLeast(height * 2.4f))
+  val funnelW = minOf(playedPx, lerpF(24.dp.toPx(), 34.dp.toPx(), m).coerceAtLeast(height * 2.6f))
   val funnelStart = (playedPx - funnelW).coerceAtLeast(0f)
   val overlapStart = (funnelStart - 1.dp.toPx()).coerceAtLeast(0f)
   val flare = lerpF(0f, (height * 0.44f).coerceIn(4.dp.toPx(), 6.5.dp.toPx()), m)
@@ -1429,8 +1408,9 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
         colorStops =
           arrayOf(
             0.00f to accentColor,
-            0.35f to accentColor.copy(alpha = lerpF(1f, 0.52f, m)),
-            0.78f to accentColor.copy(alpha = lerpF(1f, 0.10f, m)),
+            0.28f to accentColor.copy(alpha = lerpF(1f, 0.62f, m)),
+            0.58f to accentColor.copy(alpha = lerpF(1f, 0.26f, m)),
+            0.84f to accentColor.copy(alpha = lerpF(1f, 0.06f, m)),
             1.00f to accentColor.copy(alpha = lerpF(1f, 0.0f, m)),
           ),
         startX = funnelStart,
@@ -1446,9 +1426,9 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
           colorStops =
             arrayOf(
               0.00f to Color.Transparent,
-              0.42f to Color.White.copy(alpha = lerpF(0.22f, 0.10f, m)),
-              0.78f to Color.White.copy(alpha = lerpF(0.56f, 0.16f, m)),
-              1.00f to Color.White.copy(alpha = lerpF(0.84f, 0.24f, m)),
+              0.40f to Color.White.copy(alpha = lerpF(0.22f, 0.08f, m)),
+              0.76f to Color.White.copy(alpha = lerpF(0.56f, 0.12f, m)),
+              1.00f to Color.White.copy(alpha = lerpF(0.84f, 0.18f, m)),
             ),
           startX = funnelStart,
           endX = playedPx,
@@ -2230,7 +2210,7 @@ private fun SlimSeekbar(
 
     val funnelW =
       if (knobMorph > 0.005f) {
-        minOf(playedPx, lerpF(24.dp.toPx(), 32.dp.toPx(), knobMorph).coerceAtLeast(height * 2.4f))
+        minOf(playedPx, lerpF(24.dp.toPx(), 34.dp.toPx(), knobMorph).coerceAtLeast(height * 2.6f))
       } else {
         0f
       }
@@ -2245,6 +2225,8 @@ private fun SlimSeekbar(
       playedColor = playedColor,
       bufferedColor = primaryColor.copy(alpha = 0.55f),
       unplayedColor = unplayedColor,
+      skipStartPx = if (knobMorph > 0.005f) solidPlayedPx else -1f,
+      skipEndPx = if (knobMorph > 0.005f) playedPx else -1f,
     )
 
     if (playedPx > 0f) {
@@ -2373,16 +2355,36 @@ fun SeekbarStylePreview(
         SeekbarStyle.Slim -> {
           val height = 10.dp.toPx()
           val radius = height / 2f
-          drawRoundRect(
-            color = primaryColor.copy(alpha = 0.3f),
-            topLeft = Offset(0f, centerY - radius),
-            size = Size(size.width, height),
-            cornerRadius = CornerRadius(radius),
-          )
+          val unplayedSlimColor = primaryColor.copy(alpha = 0.3f)
+          if (knobMorph > 0.005f && playedPx > 0f) {
+            if (playedPx < size.width - 0.5f) {
+              slimPath.reset()
+              slimPath.addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                  left = playedPx,
+                  top = centerY - radius,
+                  right = size.width,
+                  bottom = centerY + radius,
+                  topLeftCornerRadius = CornerRadius.Zero,
+                  bottomLeftCornerRadius = CornerRadius.Zero,
+                  topRightCornerRadius = CornerRadius(radius),
+                  bottomRightCornerRadius = CornerRadius(radius),
+                ),
+              )
+              drawPath(slimPath, unplayedSlimColor)
+            }
+          } else {
+            drawRoundRect(
+              color = unplayedSlimColor,
+              topLeft = Offset(0f, centerY - radius),
+              size = Size(size.width, height),
+              cornerRadius = CornerRadius(radius),
+            )
+          }
           if (playedPx > 0f) {
             val funnelW =
               if (knobMorph > 0.005f) {
-                minOf(playedPx, lerpF(24.dp.toPx(), 32.dp.toPx(), knobMorph).coerceAtLeast(height * 2.4f))
+                minOf(playedPx, lerpF(24.dp.toPx(), 34.dp.toPx(), knobMorph).coerceAtLeast(height * 2.6f))
               } else {
                 0f
               }
@@ -2540,6 +2542,7 @@ fun SeekbarStyleLivePreview(
   useWavySeekbar: Boolean = true,
   progress: Float? = null,
   onProgressChange: ((Float) -> Unit)? = null,
+  onDragStateChange: ((Boolean) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   var localProgress by remember(style) { mutableFloatStateOf(progress ?: 0.62f) }
@@ -2551,28 +2554,39 @@ fun SeekbarStyleLivePreview(
       localProgress = clamped
       onProgressChange?.invoke(clamped)
     }
+  val updateDragState = rememberUpdatedState(onDragStateChange)
   SeekbarStylePreview(
     style = style,
     progress = currentProgress,
     useWavySeekbar = useWavySeekbar,
     isScrubbing = isDragging,
     modifier = modifier.pointerInput(style) {
-      detectHorizontalDragGestures(
-        onDragStart = { offset ->
-          isDragging = true
-          if (size.width > 0) {
-            updateProgress.value(offset.x / size.width.toFloat())
+      awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        down.consume()
+        isDragging = true
+        updateDragState.value?.invoke(true)
+        if (size.width > 0) {
+          updateProgress.value(down.position.x / size.width.toFloat())
+        }
+        try {
+          while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (change.changedToUpIgnoreConsumed() || !change.pressed) {
+              change.consume()
+              break
+            }
+            change.consume()
+            if (size.width > 0) {
+              updateProgress.value(change.position.x / size.width.toFloat())
+            }
           }
-        },
-        onDragEnd = { isDragging = false },
-        onDragCancel = { isDragging = false },
-        onHorizontalDrag = { change, _ ->
-          change.consume()
-          if (size.width > 0) {
-            updateProgress.value(change.position.x / size.width.toFloat())
-          }
-        },
-      )
+        } finally {
+          isDragging = false
+          updateDragState.value?.invoke(false)
+        }
+      }
     },
   )
 }

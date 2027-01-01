@@ -1545,16 +1545,35 @@ private fun MiniPlayerGlassWavySeekbar(
             app.infinity.mpvz.preferences.SeekbarStyle.Slim -> {
               val trackH = (if (isScrubbing) 9.dp else 6.dp).toPx()
               val radius = trackH / 2f
-              drawRoundRect(
-                color = trackBgColor,
-                topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - radius),
-                size = Size(size.width, trackH),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
-              )
+              if (knobMorph > 0.005f && filledW > 0f) {
+                if (filledW < size.width - 0.5f) {
+                  wavyPath.reset()
+                  wavyPath.addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                      left = filledW,
+                      top = centerY - radius,
+                      right = size.width,
+                      bottom = centerY + radius,
+                      topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius.Zero,
+                      bottomLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius.Zero,
+                      topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                      bottomRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                    ),
+                  )
+                  drawPath(wavyPath, trackBgColor)
+                }
+              } else {
+                drawRoundRect(
+                  color = trackBgColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - radius),
+                  size = Size(size.width, trackH),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                )
+              }
               if (filledW > 0f) {
                 val funnelW =
                   if (knobMorph > 0.005f) {
-                    minOf(filledW, (20.dp.toPx() + 8.dp.toPx() * knobMorph).coerceAtLeast(trackH * 2.4f))
+                    minOf(filledW, (24.dp.toPx() + 10.dp.toPx() * knobMorph).coerceAtLeast(trackH * 2.6f))
                   } else {
                     0f
                   }
