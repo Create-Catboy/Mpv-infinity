@@ -1483,6 +1483,7 @@ private fun MiniPlayerGlassWavySeekbar(
                 drawGlassSeekbarPillKnob(
                   topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - thumbH / 2f),
                   size = Size(thumbW, thumbH),
+                  accentColor = accentColor,
                 )
               } else {
                 drawRoundRect(
@@ -1532,6 +1533,7 @@ private fun MiniPlayerGlassWavySeekbar(
                 drawGlassSeekbarPillKnob(
                   topLeft = androidx.compose.ui.geometry.Offset(thumbLeft, centerY - radius),
                   size = Size(thumbW, trackH),
+                  accentColor = accentColor,
                 )
               } else {
                 drawRoundRect(
@@ -1691,10 +1693,10 @@ private fun MiniPlayerGlassWavySeekbar(
                 wavyPath.reset()
                 val step = 2.dp.toPx().coerceAtLeast(1f)
                 var x = 0f
-                wavyPath.moveTo(0f, centerY + amp * kotlin.math.sin(-wavyPhase))
+                wavyPath.moveTo(0f, centerY + amp * kotlin.math.sin((filledW / waveLen) * twoPi - wavyPhase))
                 while (x < filledW) {
                   x = (x + step).coerceAtMost(filledW)
-                  val y = centerY + amp * kotlin.math.sin((x / waveLen) * twoPi - wavyPhase)
+                  val y = centerY + amp * kotlin.math.sin(((filledW - x) / waveLen) * twoPi - wavyPhase)
                   wavyPath.lineTo(x, y)
                 }
                 drawPath(
