@@ -253,7 +253,8 @@ object MainScreen : Screen {
         NavigationBarState.isNavBarVisible = false
       }
     }
-    val isLandscapeRail = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val navConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val isLandscapeRail = navConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && navConfig.screenWidthDp >= 600
     SideEffect {
       NavigationBarState.isNavBarVisible = !isLandscapeRail && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied
     }
@@ -364,7 +365,7 @@ object MainScreen : Screen {
 
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
     val isTablet = configuration.smallestScreenWidthDp >= 600
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE && configuration.screenWidthDp >= 600
 
     // On portrait phones the edge-to-edge mini player sits above the pill nav bar,
     // so screens/FABs must clear it.
@@ -641,7 +642,46 @@ private fun ExpressivePillNavigationBar(
   // while the trailing edge catches up smoothly, stretching the glass droplet across tabs mid-flight.
   val lensPosition = remember { Animatable(position) }
   val lensTrailPosition = remember { Animatable(position) }
-  val layoutPosition = dragPosition ?: position
+
+  LaunchedEffect(targetIndex, fingerDragging, dragPosition, if (fingerDragging) position else 0f, motionAllowed, glassMotion) {
+    when {
+      dragPosition != null -> lensPosition.snapTo(dragPosition!!)
+      !motionAllowed -> lensPosition.snapTo(targetIndex)
+      fingerDragging -> lensPosition.snapTo(position)
+      telegramFastGlass -> lensPosition.animateTo(
+        targetIndex,
+        spring(
+          stiffness = 580f,
+          dampingRatio = (0.76f - 0.06f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.68f, 0.88f),
+        ),
+      )
+      else -> lensPosition.animateTo(targetIndex, spring(stiffness = 520f, dampingRatio = (0.78f - 0.10f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.68f, 0.90f)))
+    }
+  }
+  LaunchedEffect(targetIndex, fingerDragging, dragPosition, if (fingerDragging) position else 0f, motionAllowed, glassMotion) {
+    val trailTarget = dragPosition ?: if (fingerDragging) position else targetIndex
+    when {
+      !motionAllowed -> lensTrailPosition.snapTo(trailTarget)
+      dragPosition != null || fingerDragging -> lensTrailPosition.animateTo(
+        trailTarget,
+        spring(stiffness = 620f, dampingRatio = 0.88f),
+      )
+      else -> lensTrailPosition.animateTo(
+        trailTarget,
+        spring(
+          stiffness = 460f,
+          dampingRatio = (0.84f - 0.04f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.76f, 0.92f),
+        ),
+      )
+    }
+  }
+  var hoveredTab by remember { mutableIntStateOf(targetIndex.toInt().coerceIn(0, lastIndex)) }
+  LaunchedEffect(targetIndex, lastIndex) {
+    hoveredTab = targetIndex.toInt().coerceIn(0, lastIndex)
+  }
+  val visualPosition = (dragPosition ?: if (!motionAllowed || fingerDragging) position else lensPosition.value)
+    .coerceIn(0f, lastIndex.toFloat())
+  val layoutPosition = visualPosition
   val tabWidths = remember(layoutPosition, visibleTabs) {
     visibleTabs.mapIndexed { index, tab ->
       val fraction = (1f - kotlin.math.abs(layoutPosition - index)).coerceIn(0f, 1f)
@@ -656,44 +696,6 @@ private fun ExpressivePillNavigationBar(
       left
     }
   }
-
-  LaunchedEffect(targetIndex, fingerDragging, if (fingerDragging) position else 0f, motionAllowed, glassMotion) {
-    when {
-      !motionAllowed -> lensPosition.snapTo(targetIndex)
-      fingerDragging -> lensPosition.snapTo(position)
-      telegramFastGlass -> lensPosition.animateTo(
-        targetIndex,
-        spring(
-          stiffness = 620f,
-          dampingRatio = (0.68f - 0.06f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.60f, 0.84f),
-        ),
-      )
-      else -> lensPosition.animateTo(targetIndex, spring(stiffness = 560f, dampingRatio = (0.72f - 0.14f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.60f, 0.88f)))
-    }
-  }
-  LaunchedEffect(targetIndex, fingerDragging, dragPosition, if (fingerDragging) position else 0f, motionAllowed, glassMotion) {
-    val trailTarget = dragPosition ?: if (fingerDragging) position else targetIndex
-    when {
-      !motionAllowed -> lensTrailPosition.snapTo(trailTarget)
-      dragPosition != null || fingerDragging -> lensTrailPosition.animateTo(
-        trailTarget,
-        spring(stiffness = 420f, dampingRatio = 0.84f),
-      )
-      else -> lensTrailPosition.animateTo(
-        trailTarget,
-        spring(
-          stiffness = 240f,
-          dampingRatio = (0.80f - 0.05f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.72f, 0.90f),
-        ),
-      )
-    }
-  }
-  var hoveredTab by remember { mutableIntStateOf(targetIndex.toInt().coerceIn(0, lastIndex)) }
-  LaunchedEffect(targetIndex, lastIndex) {
-    hoveredTab = targetIndex.toInt().coerceIn(0, lastIndex)
-  }
-  val visualPosition = (dragPosition ?: if (!motionAllowed || fingerDragging) position else lensPosition.value)
-    .coerceIn(0f, lastIndex.toFloat())
   val visualFloor = visualPosition.toInt().coerceIn(0, lastIndex)
   val visualCeil = (visualFloor + 1).coerceAtMost(lastIndex)
   val visualFraction = (visualPosition - visualFloor).coerceIn(0f, 1f)
@@ -711,9 +713,10 @@ private fun ExpressivePillNavigationBar(
   val trailWidth = if (tabWidths.isEmpty()) inactiveTabWidth else
     androidx.compose.ui.unit.lerp(tabWidths[trailFloor], tabWidths[trailCeil], trailFraction)
   val elasticStretch = kotlin.math.abs(visualPosition - visualTrailPosition).coerceIn(0f, 1f)
-  val lensBaseLeft = minOf(leadLeft, trailLeft)
-  val lensBaseRight = maxOf(leadLeft + leadWidth, trailLeft + trailWidth)
-  val lensBaseWidth = (lensBaseRight - lensBaseLeft).coerceAtLeast(inactiveTabWidth)
+  val maxStretch = 16.dp
+  val lensBaseLeft = minOf(leadLeft, trailLeft).coerceAtLeast(leadLeft - maxStretch)
+  val lensBaseRight = maxOf(leadLeft + leadWidth, trailLeft + trailWidth).coerceAtMost(leadLeft + leadWidth + maxStretch)
+  val lensBaseWidth = (lensBaseRight - lensBaseLeft).coerceAtLeast(leadWidth)
   val direction = NavigationGlassMotionPolicy.clampDirection(
     if (fingerDragging) position - (pagerState?.settledPage ?: 0) else targetIndex - lensPosition.value,
   )

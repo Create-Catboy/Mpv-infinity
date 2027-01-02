@@ -10956,7 +10956,7 @@ class PlayerActivity :
    * to the correct orientation, starting with landscape as fallback.
    */
   private fun setOrientation() {
-    if (manualOrientationOverride) return
+    if (manualOrientationOverride || isInMultiWindowMode || isInPictureInPictureMode) return
     if (isCurrentMediaKnownAudio() || viewModel.isAudioOnly.value) {
       val audioOrient =
         when (audioPreferences.audioOrientation.get()) {

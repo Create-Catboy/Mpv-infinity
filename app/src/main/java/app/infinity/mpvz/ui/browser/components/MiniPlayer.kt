@@ -1358,7 +1358,7 @@ private fun MiniPlayerGlassWavySeekbar(
       androidx.compose.runtime.withFrameNanos { now ->
         if (prev != 0L) {
           val dt = ((now - prev) / 1_000_000_000f).coerceIn(0f, 0.05f)
-          wavyPhase += dt * 4.5f
+          wavyPhase = (wavyPhase + dt * 4.5f) % (2.0 * kotlin.math.PI).toFloat()
         }
         prev = now
       }
@@ -1693,10 +1693,10 @@ private fun MiniPlayerGlassWavySeekbar(
                 wavyPath.reset()
                 val step = 2.dp.toPx().coerceAtLeast(1f)
                 var x = 0f
-                wavyPath.moveTo(0f, centerY + amp * kotlin.math.sin((filledW / waveLen) * twoPi - wavyPhase))
+                wavyPath.moveTo(0f, centerY + amp * kotlin.math.sin(wavyPhase))
                 while (x < filledW) {
                   x = (x + step).coerceAtMost(filledW)
-                  val y = centerY + amp * kotlin.math.sin(((filledW - x) / waveLen) * twoPi - wavyPhase)
+                  val y = centerY + amp * kotlin.math.sin((x / waveLen) * twoPi + wavyPhase)
                   wavyPath.lineTo(x, y)
                 }
                 drawPath(
