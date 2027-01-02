@@ -627,7 +627,8 @@ private fun SeekbarContent(
   ) {
     val waveSeekbarActive = showWavyVisualizer && waveFeatures != null && wavePalette != null
     if (waveSeekbarActive) {
-      val waveTrackHeight = if (seekbarStyle == SeekbarStyle.Wavy) 7.dp else overlayTrackHeight
+      val wavyTrackActive = seekbarStyle == SeekbarStyle.Wavy && useWavySeekbar
+      val waveTrackHeight = if (seekbarStyle == SeekbarStyle.Wavy) (if (wavyTrackActive) 5.dp else 7.dp) else overlayTrackHeight
       WaveVisualizerOverlay(
         palette = wavePalette!!,
         isSheetOpen = waveSheetOpen,
@@ -638,6 +639,7 @@ private fun SeekbarContent(
           if (safeDuration > 0f) (positionProvider() / safeDuration).coerceIn(0f, 1f) else 0f
         },
         trackHeight = waveTrackHeight,
+        wavyTrackAmplitudePx = if (wavyTrackActive) 6f else 0f,
         modifier = Modifier.matchParentSize(),
       )
     }
@@ -693,7 +695,7 @@ private fun SeekbarContent(
             chapters = chapters,
             isPaused = paused,
             isScrubbing = isVisuallyInteracting,
-            useWavySeekbar = useWavySeekbar && !waveSeekbarActive,
+            useWavySeekbar = useWavySeekbar,
             seekbarStyle = SeekbarStyle.Wavy,
             onSeek = { }, // Touch handled by parent
             onSeekFinished = { }, // Touch handled by parent

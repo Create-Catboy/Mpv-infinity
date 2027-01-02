@@ -98,6 +98,7 @@ internal fun WaveVisualizerOverlay(
   isPlaying: Boolean,
   progressProvider: () -> Float,
   trackHeight: Dp,
+  wavyTrackAmplitudePx: Float = 0f,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -248,7 +249,7 @@ internal fun WaveVisualizerOverlay(
     if (width <= 0f) return@Canvas
 
     val trackHalf = trackHeight.toPx() / 2f
-    val trackTop = centerY - trackHalf
+    val trackTop = centerY - trackHalf - wavyTrackAmplitudePx
     val progress = progressProvider().coerceIn(0f, 1f)
     val waveEnd = (width * progress).coerceIn(0f, width)
     val twoPi = (2.0 * PI).toFloat()
@@ -287,7 +288,7 @@ internal fun WaveVisualizerOverlay(
       }
 
       val step = 1.dp.toPx().coerceAtLeast(1f)
-      val baseline = trackTop + min(trackHalf, 1.5.dp.toPx())
+      val baseline = if (wavyTrackAmplitudePx > 0f) trackTop else trackTop + min(trackHalf, 1.5.dp.toPx())
       val topY = (trackTop - lift).coerceAtLeast(0f)
       val startY = ribbonTop(ribbonStart)
 
@@ -308,38 +309,55 @@ internal fun WaveVisualizerOverlay(
 
       val glassTop: Color
       val glassMid: Color
+      val glassCore: Color
       val glassBottom: Color
       val rimColor: Color
+      val depthShadowColor: Color
       if (isLightSurface) {
         val luma = tint.luminance()
         val vivid =
           Color(
-            red = (luma + (tint.red - luma) * 1.55f).coerceIn(0f, 1f),
-            green = (luma + (tint.green - luma) * 1.55f).coerceIn(0f, 1f),
-            blue = (luma + (tint.blue - luma) * 1.55f).coerceIn(0f, 1f),
+            red = (luma + (tint.red - luma) * 1.75f).coerceIn(0f, 1f),
+            green = (luma + (tint.green - luma) * 1.75f).coerceIn(0f, 1f),
+            blue = (luma + (tint.blue - luma) * 1.75f).coerceIn(0f, 1f),
             alpha = 1f,
           )
-        val jewelTint =
-          if (vivid.luminance() > 0.62f) {
-            Color(
-              red = (vivid.red * 0.82f).coerceIn(0f, 1f),
-              green = (vivid.green * 0.82f).coerceIn(0f, 1f),
-              blue = (vivid.blue * 0.86f).coerceIn(0f, 1f),
-              alpha = 1f,
-            )
-          } else {
-            vivid
-          }
-        glassTop = lerp(jewelTint, Color.White, 0.42f).copy(alpha = (topAlpha + 0.06f).coerceAtMost(0.64f))
-        glassMid = jewelTint.copy(alpha = (midAlpha + 0.08f).coerceAtMost(0.48f))
-        glassBottom = jewelTint.copy(alpha = (bottomAlpha + 0.08f).coerceAtMost(0.66f))
-        rimColor = lerp(jewelTint, Color.White, 0.22f).copy(alpha = (rimAlpha * 0.78f).coerceIn(0.42f, 0.68f))
+        val vividLuma = vivid.luminance()
+        val darkenScale = if (vividLuma > 0.42f) (0.42f / vividLuma).coerceIn(0.48f, 0.86f) else 1f
+        val deepJewel =
+          Color(
+            red = (vivid.red * darkenScale).coerceIn(0f, 1f),
+            green = (vivid.green * darkenScale).coerceIn(0f, 1f),
+            blue = (vivid.blue * (darkenScale * 1.04f).coerceAtMost(1f)).coerceIn(0f, 1f),
+            alpha = 1f,
+          )
+        glassTop = lerp(deepJewel, Color.White, 0.14f).copy(alpha = (topAlpha + 0.18f).coerceAtMost(0.76f))
+        glassMid = deepJewel.copy(alpha = (midAlpha + 0.18f).coerceAtMost(0.62f))
+        glassCore = lerp(deepJewel, Color.Black, 0.28f).copy(alpha = (bottomAlpha + 0.16f).coerceAtMost(0.74f))
+        glassBottom = lerp(deepJewel, Color.Black, 0.18f).copy(alpha = (bottomAlpha + 0.10f).coerceAtMost(0.66f))
+        rimColor = lerp(deepJewel, Color.Black, 0.16f).copy(alpha = (rimAlpha * 0.96f).coerceIn(0.62f, 0.90f))
+        depthShadowColor = lerp(deepJewel, Color.Black, 0.55f).copy(alpha = 0.24f)
       } else {
-        glassTop = lerp(tint, Color.White, 0.34f).copy(alpha = topAlpha)
-        glassMid = tint.copy(alpha = midAlpha)
-        glassBottom = tint.copy(alpha = bottomAlpha)
-        rimColor = lerp(tint, Color.White, 0.68f).copy(alpha = rimAlpha)
+        glassTop = lerp(tint, Color.White, 0.30f).copy(alpha = (topAlpha + 0.12f).coerceAtMost(0.72f))
+        glassMid = tint.copy(alpha = (midAlpha + 0.14f).coerceAtMost(0.56f))
+        glassCore = lerp(tint, Color.Black, 0.32f).copy(alpha = (bottomAlpha + 0.16f).coerceAtMost(0.70f))
+        glassBottom = lerp(tint, Color.Black, 0.16f).copy(alpha = (bottomAlpha + 0.10f).coerceAtMost(0.64f))
+        rimColor = lerp(tint, Color.White, 0.66f).copy(alpha = (rimAlpha + 0.08f).coerceAtMost(0.94f))
+        depthShadowColor = Color.Black.copy(alpha = 0.28f)
       }
+
+      // Soft depth shadow along each wave silhouette so stacked glass ribbons separate in 3D
+      drawPath(
+        path = crestPath,
+        color = depthShadowColor,
+        style =
+          Stroke(
+            width = 2.6.dp.toPx().coerceAtLeast(1.5f),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+          ),
+      )
+
       drawPath(
         path = path,
         brush =
@@ -347,7 +365,8 @@ internal fun WaveVisualizerOverlay(
             colorStops =
               arrayOf(
                 0.00f to glassTop,
-                0.52f to glassMid,
+                0.38f to glassMid,
+                0.78f to glassCore,
                 1.00f to glassBottom,
               ),
             startY = topY,
@@ -355,18 +374,30 @@ internal fun WaveVisualizerOverlay(
           ),
       )
 
-      // Soft frosted glass specular highlight inside the upper crest of each layer
-      val sheenHeight = (baseline - topY).coerceAtLeast(1f) * (if (isLightSurface) 0.36f else 0.44f)
+      // Tight upper glass specular refraction + subtle lower inner depth shadow
+      val layerH = (baseline - topY).coerceAtLeast(1f)
+      val sheenHeight = layerH * (if (isLightSurface) 0.24f else 0.34f)
       clipPath(path) {
         drawRect(
           brush =
             Brush.verticalGradient(
-              colors = listOf(Color.White.copy(alpha = if (isLightSurface) 0.56f else 0.24f), Color.Transparent),
+              colors = listOf(Color.White.copy(alpha = if (isLightSurface) 0.28f else 0.26f), Color.Transparent),
               startY = topY,
               endY = topY + sheenHeight,
             ),
           topLeft = Offset(ribbonStart, topY),
           size = Size(ribbonEnd - ribbonStart, sheenHeight),
+        )
+        val innerDepthH = layerH * 0.34f
+        drawRect(
+          brush =
+            Brush.verticalGradient(
+              colors = listOf(Color.Transparent, depthShadowColor.copy(alpha = if (isLightSurface) 0.22f else 0.28f)),
+              startY = baseline - innerDepthH,
+              endY = baseline,
+            ),
+          topLeft = Offset(ribbonStart, baseline - innerDepthH),
+          size = Size(ribbonEnd - ribbonStart, innerDepthH),
         )
       }
 
@@ -376,7 +407,7 @@ internal fun WaveVisualizerOverlay(
         color = rimColor,
         style =
           Stroke(
-            width = (if (isLightSurface) 1.15.dp else 1.1.dp).toPx().coerceAtLeast(1f),
+            width = (if (isLightSurface) 1.35.dp else 1.25.dp).toPx().coerceAtLeast(1f),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round,
           ),
