@@ -23,7 +23,7 @@ class NavPillDragWiringContractTest {
     assertTrue(main.contains("val latestVisibleTabs by rememberUpdatedState(visibleTabs)"))
     assertTrue(main.contains("val latestOnTabSelected by rememberUpdatedState(onTabSelected)"))
     assertTrue(main.contains("onRelease = { target, _ -> latestVisibleTabs.getOrNull(target)?.let(latestOnTabSelected) }"))
-    assertTrue(main.contains("val layoutPosition = dragPosition ?: position"))
+    assertTrue(main.contains("val layoutPosition = visualPosition"))
     assertTrue(main.contains("dragPosition ?: if (!motionAllowed || fingerDragging) position else lensPosition.value"))
     assertFalse("released drag state must not latch the lens to an old tab", main.contains("retainedFinalDrag"))
     assertTrue(gesture.contains("onRelease: (Int, Float) -> Unit"))
