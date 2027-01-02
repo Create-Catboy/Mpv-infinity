@@ -1673,6 +1673,36 @@ private fun MiniPlayerGlassWavySeekbar(
                 }
               }
             }
+            app.infinity.mpvz.preferences.SeekbarStyle.Liquid -> {
+              val trackH = (if (isScrubbing) 6.dp else 4.5.dp).toPx()
+              val corner = androidx.compose.ui.geometry.CornerRadius(trackH / 2f)
+              drawRoundRect(
+                color = trackBgColor,
+                topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - trackH / 2f),
+                size = Size(size.width, trackH),
+                cornerRadius = corner,
+              )
+              if (filledW > 0f) {
+                drawRoundRect(
+                  color = accentColor,
+                  topLeft = androidx.compose.ui.geometry.Offset(0f, centerY - trackH / 2f),
+                  size = Size(filledW, trackH),
+                  cornerRadius = corner,
+                )
+              }
+              app.infinity.mpvz.ui.player.controls.components.drawLiquidPillSeekbarKnob(
+                center = androidx.compose.ui.geometry.Offset(filledW, centerY),
+                baseWidth = 22.dp.toPx(),
+                baseHeight = 13.dp.toPx(),
+                morph = knobMorph,
+                trackHeight = trackH,
+                playedPx = filledW,
+                totalWidth = size.width,
+                accentColor = accentColor,
+                unplayedTrackColor = trackBgColor,
+                pillPath = morphAuxPath,
+              )
+            }
             app.infinity.mpvz.preferences.SeekbarStyle.Wavy -> {
               val strokeW = 3.dp.toPx()
               val thumbW = 3.5.dp.toPx()

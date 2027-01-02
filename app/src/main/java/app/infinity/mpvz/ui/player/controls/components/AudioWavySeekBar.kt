@@ -159,6 +159,7 @@ fun SeekbarWavyVisualizerOverlay(
       else -> 8.dp
     }
     SeekbarStyle.Wavy -> 8.dp
+    SeekbarStyle.Liquid -> if (isScrubbing) 7.5.dp else 6.dp
   }
 
   val animatedTrackHeight by animateDpAsState(
@@ -252,6 +253,7 @@ fun SeekbarWavyVisualizerOverlay(
       SeekbarStyle.Normal -> if (isScrubbing) 10.dp.toPx() else 8.dp.toPx()
       SeekbarStyle.Slim -> halfThickness
       SeekbarStyle.Wavy -> 4.dp.toPx()
+      SeekbarStyle.Liquid -> if (isScrubbing) 11.dp.toPx() else 9.dp.toPx()
     }
 
     // Wave stops gracefully just before the thumb tip so it never overlaps or covers the seekbar thumb

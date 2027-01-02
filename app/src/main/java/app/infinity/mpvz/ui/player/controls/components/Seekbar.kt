@@ -580,6 +580,7 @@ private fun SeekbarContent(
       SeekbarStyle.Thick -> 16.dp
       SeekbarStyle.Standard -> 8.dp
       SeekbarStyle.Wavy -> 8.dp
+      SeekbarStyle.Liquid -> 6.dp
     }
   var latestInteractionPosition by remember { mutableFloatStateOf(currentPos) }
 
@@ -727,6 +728,18 @@ private fun SeekbarContent(
             isPaused = paused,
             isScrubbing = isVisuallyInteracting,
             glassEnabled = liquidGlassSurfaces,
+            loopStart = loopStart,
+            loopEnd = loopEnd,
+            bufferDuration = bufferDuration,
+          )
+        }
+        SeekbarStyle.Liquid -> {
+          LiquidSeekbar(
+            positionProvider = positionProvider,
+            duration = duration,
+            chapters = chapters,
+            isPaused = paused,
+            isScrubbing = isVisuallyInteracting,
             loopStart = loopStart,
             loopEnd = loopEnd,
             bufferDuration = bufferDuration,
@@ -1089,6 +1102,174 @@ private fun seekbarLiquidGlassRimColors(
     )
   }
 
+internal fun DrawScope.drawLiquidPillSeekbarKnob(
+  center: Offset,
+  baseWidth: Float,
+  baseHeight: Float,
+  morph: Float,
+  trackHeight: Float,
+  playedPx: Float,
+  totalWidth: Float,
+  accentColor: Color,
+  unplayedTrackColor: Color,
+  pillPath: Path,
+  alpha: Float = 1f,
+) {
+  val m = morph.coerceIn(0f, 1f)
+  val a = alpha.coerceIn(0f, 1f)
+  if (baseWidth <= 0.5f || baseHeight <= 0.5f || a <= 0.01f) return
+  val w = lerpF(baseWidth, baseWidth * 1.24f, m)
+  val h = lerpF(baseHeight, baseHeight * 1.22f, m)
+  val halfW = w / 2f
+  val halfH = h / 2f
+  val cx =
+    if (totalWidth > w) {
+      center.x.coerceIn(halfW, totalWidth - halfW)
+    } else {
+      totalWidth / 2f
+    }
+  val left = cx - halfW
+  val top = center.y - halfH
+  val right = cx + halfW
+  val bottom = center.y + halfH
+  val pillSize = Size(w, h)
+  val corner = CornerRadius(halfH, halfH)
+  val lightGlass = accentColor.luminance() < 0.35f
+
+  // Soft dual-layer drop shadow underneath the floating glass capsule
+  drawRoundRect(
+    color = Color.Black.copy(alpha = lerpF(if (lightGlass) 0.11f else 0.18f, if (lightGlass) 0.16f else 0.26f, m) * a),
+    topLeft = Offset(left - 1.dp.toPx(), top + lerpF(2.4f, 3.4f, m).dp.toPx()),
+    size = Size(w + 2.dp.toPx(), h),
+    cornerRadius = corner,
+  )
+  drawRoundRect(
+    color = Color.Black.copy(alpha = lerpF(if (lightGlass) 0.16f else 0.26f, if (lightGlass) 0.22f else 0.34f, m) * a),
+    topLeft = Offset(left, top + lerpF(1.1f, 1.8f, m).dp.toPx()),
+    size = pillSize,
+    cornerRadius = corner,
+  )
+
+  pillPath.reset()
+  pillPath.addRoundRect(
+    androidx.compose.ui.geometry.RoundRect(
+      left = left,
+      top = top,
+      right = right,
+      bottom = bottom,
+      cornerRadius = corner,
+    ),
+  )
+
+  clipPath(pillPath) {
+    // Subtle translucent optical base
+    drawRoundRect(
+      color = Color.White.copy(alpha = (if (lightGlass) 0.26f else 0.12f) * a),
+      topLeft = Offset(left, top),
+      size = pillSize,
+      cornerRadius = corner,
+    )
+
+    // Refracted & slightly magnified track visible inside the clear glass lens
+    val refractedH = (trackHeight * lerpF(1.26f, 1.38f, m)).coerceAtMost(h * 0.62f)
+    val refractedR = refractedH / 2f
+    val refractedTop = center.y - refractedR
+    val ext = 2.dp.toPx()
+    drawRoundRect(
+      color = unplayedTrackColor.copy(alpha = (unplayedTrackColor.alpha * 1.15f).coerceIn(0.18f, 0.55f) * a),
+      topLeft = Offset(left - ext, refractedTop),
+      size = Size(w + ext * 2f, refractedH),
+      cornerRadius = CornerRadius(refractedR),
+    )
+    val refractedPlayedEnd = playedPx.coerceIn(left, right + ext)
+    if (refractedPlayedEnd > left - ext) {
+      drawRoundRect(
+        color = lerp(accentColor, Color.White, if (lightGlass) 0.12f else 0.20f).copy(alpha = 0.84f * a),
+        topLeft = Offset(left - ext, refractedTop),
+        size = Size(refractedPlayedEnd - (left - ext), refractedH),
+        cornerRadius = CornerRadius(refractedR),
+      )
+    }
+
+    // 3D liquid-glass volume gradient (clear center, luminous top dome & bottom caustic)
+    val bodyColors =
+      if (lightGlass) {
+        listOf(
+          Color.White.copy(alpha = 0.68f * a),
+          Color.White.copy(alpha = 0.10f * a),
+          lerp(Color.White, accentColor, 0.16f).copy(alpha = 0.18f * a),
+          Color.White.copy(alpha = 0.50f * a),
+        )
+      } else {
+        listOf(
+          Color.White.copy(alpha = 0.44f * a),
+          Color.White.copy(alpha = 0.08f * a),
+          lerp(Color.White, accentColor, 0.24f).copy(alpha = 0.18f * a),
+          Color.White.copy(alpha = 0.34f * a),
+        )
+      }
+    drawRect(
+      brush = Brush.verticalGradient(colors = bodyColors, startY = top, endY = bottom),
+      topLeft = Offset(left, top),
+      size = pillSize,
+    )
+
+    // Curved upper specular reflection arc
+    val sheenInsetX = 2.dp.toPx()
+    val sheenInsetY = 1.2.dp.toPx()
+    val sheenH = (h * 0.34f).coerceAtLeast(2.dp.toPx())
+    if (w > sheenInsetX * 2f + 2f) {
+      drawRoundRect(
+        brush =
+          Brush.verticalGradient(
+            colors =
+              listOf(
+                Color.White.copy(alpha = (if (lightGlass) 0.58f else 0.42f) * a),
+                Color.Transparent,
+              ),
+            startY = top + sheenInsetY,
+            endY = top + sheenInsetY + sheenH,
+          ),
+        topLeft = Offset(left + sheenInsetX, top + sheenInsetY),
+        size = Size(w - sheenInsetX * 2f, sheenH),
+        cornerRadius = CornerRadius(sheenH / 2f),
+      )
+    }
+
+    // Subtle inner lower refraction thickness shadow
+    drawRoundRect(
+      color = Color.Black.copy(alpha = (if (lightGlass) 0.10f else 0.22f) * a),
+      topLeft = Offset(left, top - 1.dp.toPx()),
+      size = pillSize,
+      cornerRadius = corner,
+      style = Stroke(width = 1.3.dp.toPx()),
+    )
+  }
+
+  // Crisp continuous outer glass rim
+  val rimColors =
+    if (lightGlass) {
+      listOf(
+        lerp(accentColor, Color.White, 0.48f).copy(alpha = 0.72f * a),
+        lerp(accentColor, Color.White, 0.30f).copy(alpha = 0.48f * a),
+        lerp(accentColor, Color.Black, 0.22f).copy(alpha = 0.45f * a),
+      )
+    } else {
+      listOf(
+        Color.White.copy(alpha = 0.90f * a),
+        Color.White.copy(alpha = 0.38f * a),
+        lerp(Color.White, accentColor, 0.35f).copy(alpha = 0.64f * a),
+      )
+    }
+  drawRoundRect(
+    brush = Brush.verticalGradient(colors = rimColors, startY = top, endY = bottom),
+    topLeft = Offset(left, top),
+    size = pillSize,
+    cornerRadius = corner,
+    style = Stroke(width = lerpF(1.15f, 1.45f, m).dp.toPx()),
+  )
+}
+
 internal fun DrawScope.drawNormalSeekbarMorphKnob(
   center: Offset,
   baseRadius: Float,
@@ -1112,8 +1293,7 @@ internal fun DrawScope.drawNormalSeekbarMorphKnob(
     }
   val topLeft = Offset(cx - halfW, center.y - halfH)
   val pillSize = Size(w, h)
-  // Slightly squared squircle edges at rest, staying subtly squared when morphed into the liquid droplet.
-  val cornerR = lerpF(baseRadius * 0.56f, halfH * 0.68f, m).coerceAtMost(minOf(halfW, halfH))
+  val cornerR = halfH.coerceAtMost(halfW)
   val corner = CornerRadius(cornerR, cornerR)
   val topY = topLeft.y
   val bottomY = topLeft.y + h
@@ -1518,6 +1698,149 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
         join = StrokeJoin.Round,
       ),
   )
+}
+
+@Composable
+private fun LiquidSeekbar(
+  positionProvider: () -> Float,
+  duration: Float,
+  chapters: ImmutableList<Segment>,
+  isPaused: Boolean,
+  isScrubbing: Boolean,
+  loopStart: Float? = null,
+  loopEnd: Float? = null,
+  bufferDuration: Float? = null,
+  modifier: Modifier = Modifier,
+) {
+  val primaryColor = MaterialTheme.colorScheme.primary
+  val trackHeight by animateDpAsState(
+    targetValue = if (isScrubbing) 7.5.dp else 6.dp,
+    animationSpec = spring(dampingRatio = AppMotion.Spatial.Expressive.dampingRatio, stiffness = AppMotion.Spatial.Expressive.stiffness),
+    label = "liquid_seekbar_height",
+  )
+  val knobMorph by animateFloatAsState(
+    targetValue = if (isScrubbing) 1f else 0f,
+    animationSpec = seekbarMorphSpring(),
+    label = "liquid_seekbar_knob_morph",
+  )
+  val pillPath = remember { Path() }
+  val chapterFractions =
+    remember(chapters, duration) {
+      if (duration <= 0f) {
+        FloatArray(0)
+      } else {
+        chapters
+          .mapNotNull {
+            val f = it.start / duration
+            if (f.isFinite() && f in 0.005f..0.995f) f else null
+          }.sorted().toFloatArray()
+      }
+    }
+
+  Canvas(
+    modifier = modifier.fillMaxWidth().height(32.dp),
+  ) {
+    val totalWidth = size.width
+    val centerY = size.height / 2f
+    val currentPosition = positionProvider()
+    val progress = if (duration > 0f && currentPosition.isFinite()) (currentPosition / duration).coerceIn(0f, 1f) else 0f
+    val playedPx = (totalWidth * progress).coerceIn(0f, totalWidth)
+    val height = trackHeight.toPx()
+    val radius = height / 2f
+    val gapHalf = 1.dp.toPx()
+    val unplayedColor = primaryColor.copy(alpha = 0.24f)
+
+    fun drawSegmentedTrack(startX: Float, endX: Float, color: Color) {
+      if (endX <= startX) return
+      if (chapterFractions.isEmpty()) {
+        drawRoundRect(
+          color = color,
+          topLeft = Offset(startX, centerY - radius),
+          size = Size(endX - startX, height),
+          cornerRadius = CornerRadius(radius),
+        )
+        return
+      }
+      var currentSegmentStart = startX
+      for (i in chapterFractions.indices) {
+        val gapCenter = chapterFractions[i] * totalWidth
+        if (gapCenter <= startX) continue
+        if (gapCenter >= endX) break
+        val segEnd = (gapCenter - gapHalf).coerceAtLeast(currentSegmentStart)
+        if (segEnd > currentSegmentStart) {
+          drawRoundRect(
+            color = color,
+            topLeft = Offset(currentSegmentStart, centerY - radius),
+            size = Size(segEnd - currentSegmentStart, height),
+            cornerRadius = CornerRadius(radius),
+          )
+        }
+        currentSegmentStart = (gapCenter + gapHalf).coerceAtMost(endX)
+      }
+      if (currentSegmentStart < endX) {
+        drawRoundRect(
+          color = color,
+          topLeft = Offset(currentSegmentStart, centerY - radius),
+          size = Size(endX - currentSegmentStart, height),
+          cornerRadius = CornerRadius(radius),
+        )
+      }
+    }
+
+    drawSegmentedTrack(0f, totalWidth, unplayedColor)
+    if (bufferDuration != null && bufferDuration > 0f && duration > 0f) {
+      val bufferPx = bufferedEndPx(bufferDuration, duration, totalWidth, playedPx)
+      if (bufferPx > playedPx) {
+        drawSegmentedTrack(playedPx, bufferPx, primaryColor.copy(alpha = 0.45f))
+      }
+    }
+    if (playedPx > 0f) {
+      drawSegmentedTrack(0f, playedPx, primaryColor)
+    }
+
+    drawLiquidPillSeekbarKnob(
+      center = Offset(playedPx, centerY),
+      baseWidth = 30.dp.toPx(),
+      baseHeight = 18.dp.toPx(),
+      morph = knobMorph,
+      trackHeight = height,
+      playedPx = playedPx,
+      totalWidth = totalWidth,
+      accentColor = primaryColor,
+      unplayedTrackColor = unplayedColor,
+      pillPath = pillPath,
+    )
+
+    if (loopStart != null || loopEnd != null) {
+      val loopColor = Color(0xFFFFD54F)
+      val markerWidth = 2.dp.toPx()
+      val markerHeight = 14.dp.toPx()
+      loopStart?.let { start ->
+        if (duration > 0f) {
+          val x = (start / duration).coerceIn(0f, 1f) * totalWidth
+          drawLine(
+            color = loopColor,
+            start = Offset(x, centerY - markerHeight / 2f),
+            end = Offset(x, centerY + markerHeight / 2f),
+            strokeWidth = markerWidth,
+            cap = StrokeCap.Round,
+          )
+        }
+      }
+      loopEnd?.let { end ->
+        if (duration > 0f) {
+          val x = (end / duration).coerceIn(0f, 1f) * totalWidth
+          drawLine(
+            color = loopColor,
+            start = Offset(x, centerY - markerHeight / 2f),
+            end = Offset(x, centerY + markerHeight / 2f),
+            strokeWidth = markerWidth,
+            cap = StrokeCap.Round,
+          )
+        }
+      }
+    }
+  }
 }
 
 @Composable
