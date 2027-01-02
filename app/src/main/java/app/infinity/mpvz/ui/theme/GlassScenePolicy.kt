@@ -13,7 +13,7 @@ object GlassScenePolicy {
   fun samplesPopupContent(hasOwnerWindow: Boolean, sameWindowAsOwner: Boolean): Boolean =
     hasOwnerWindow && !sameWindowAsOwner
 
-  const val TransientGraceMs = 600L
+  const val TransientGraceMs = 2500L
   const val MaxSceneDimension = 8192
   const val MaxScenePixels = 16L * 1024 * 1024
 

@@ -34,14 +34,21 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
@@ -200,6 +207,19 @@ object MainScreen : Screen {
     // Selection actions replace the navigation pill instead of stacking above it; OR-ing the
     // live selection flag keeps the pill hidden even if another screen's bottom-bar visibility
     // update reset shouldHideNavigationBar while a long-press selection is active.
+    val browserPreferences = koinInject<app.infinity.mpvz.preferences.BrowserPreferences>()
+    val permissionCheckContext = androidx.compose.ui.platform.LocalContext.current
+    remember(browserPreferences, permissionCheckContext) {
+      val hasStorage =
+        (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && android.os.Environment.isExternalStorageManager()) ||
+          androidx.core.content.ContextCompat.checkSelfPermission(
+            permissionCheckContext,
+            app.infinity.mpvz.utils.permission.PermissionUtils.getStoragePermission(),
+          ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+      if (!browserPreferences.onboardingCompleted.get() && !hasStorage) {
+        NavigationBarState.updatePermissionState(true)
+      }
+    }
     val hideNavigationBar = NavigationBarState.shouldHideNavigationBar || NavigationBarState.isInSelectionMode
     val isPermissionDenied = NavigationBarState.isPermissionDenied
     val isDualPaneFolderSelected = NavigationBarState.isDualPaneFolderSelected
@@ -233,8 +253,9 @@ object MainScreen : Screen {
         NavigationBarState.isNavBarVisible = false
       }
     }
+    val isLandscapeRail = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     SideEffect {
-      NavigationBarState.isNavBarVisible = !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied
+      NavigationBarState.isNavBarVisible = !isLandscapeRail && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied
     }
 
     val coroutineScope = rememberCoroutineScope()
@@ -396,9 +417,17 @@ object MainScreen : Screen {
             LocalNavigationBarHeight provides contentBottomPadding,
             LocalMainNavigationBar provides mainNavBar,
           ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+              if (isLandscape && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied) {
+                LandscapeNavigationRail(
+                  visibleTabs = visibleTabs,
+                  selectedTab = selectedTab,
+                  onTabSelected = onTabSelected,
+                )
+              }
             HorizontalPager(
               state = pagerState,
-              modifier = Modifier.fillMaxSize(),
+              modifier = Modifier.weight(1f).fillMaxSize(),
               beyondViewportPageCount = 1,
               flingBehavior = pagerFlingBehavior,
               userScrollEnabled = !isPermissionDenied,
@@ -433,6 +462,7 @@ object MainScreen : Screen {
               }
               }
             }
+            }
           }
         }
 
@@ -442,7 +472,7 @@ object MainScreen : Screen {
         navigationContent = {
         // Animated bottom navigation bar with slide animations
         AnimatedVisibility(
-          visible = !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied,
+          visible = !isLandscape && !hideNavigationBar && visibleTabs.isNotEmpty() && !isPermissionDenied,
           enter =
             slideInVertically(
               animationSpec =
@@ -583,11 +613,11 @@ private fun ExpressivePillNavigationBar(
     when (tab) {
       MainScreen.MainTab.HOME -> 92.dp
       MainScreen.MainTab.MUSIC -> 92.dp
-      MainScreen.MainTab.RECENTS -> 104.dp
-      MainScreen.MainTab.PLAYLISTS -> 108.dp
-      MainScreen.MainTab.NETWORK -> 106.dp
+      MainScreen.MainTab.RECENTS -> 110.dp
+      MainScreen.MainTab.PLAYLISTS -> 114.dp
+      MainScreen.MainTab.NETWORK -> 112.dp
       MainScreen.MainTab.JELLYFIN -> 120.dp
-      MainScreen.MainTab.NAVIDROME -> 108.dp
+      MainScreen.MainTab.NAVIDROME -> 132.dp
       MainScreen.MainTab.AUDIOBOOKS -> 144.dp
       MainScreen.MainTab.PROFILE -> 100.dp
     }
@@ -607,9 +637,10 @@ private fun ExpressivePillNavigationBar(
   val fingerDragging = pagerState?.interactionSource?.collectIsDraggedAsState()?.value == true
   val lastIndex = (visibleTabs.size - 1).coerceAtLeast(0)
   val targetIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0).toFloat()
-  // A single finite spring owns the visual lens. Pager drags follow the finger without lag;
-  // programmatic tab changes keep a separate spring trajectory instead of snapping each frame.
+  // Dual-spring elastic liquid-pill physics: leading edge darts ahead with a snappy bounce
+  // while the trailing edge catches up smoothly, stretching the glass droplet across tabs mid-flight.
   val lensPosition = remember { Animatable(position) }
+  val lensTrailPosition = remember { Animatable(position) }
   val layoutPosition = dragPosition ?: position
   val tabWidths = remember(layoutPosition, visibleTabs) {
     visibleTabs.mapIndexed { index, tab ->
@@ -633,11 +664,28 @@ private fun ExpressivePillNavigationBar(
       telegramFastGlass -> lensPosition.animateTo(
         targetIndex,
         spring(
-          stiffness = 520f,
-          dampingRatio = (0.78f - 0.08f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.66f, 0.92f),
+          stiffness = 620f,
+          dampingRatio = (0.68f - 0.06f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.60f, 0.84f),
         ),
       )
-      else -> lensPosition.animateTo(targetIndex, spring(stiffness = 440f, dampingRatio = 1f - 0.26f * glassMotion))
+      else -> lensPosition.animateTo(targetIndex, spring(stiffness = 560f, dampingRatio = (0.72f - 0.14f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.60f, 0.88f)))
+    }
+  }
+  LaunchedEffect(targetIndex, fingerDragging, dragPosition, if (fingerDragging) position else 0f, motionAllowed, glassMotion) {
+    val trailTarget = dragPosition ?: if (fingerDragging) position else targetIndex
+    when {
+      !motionAllowed -> lensTrailPosition.snapTo(trailTarget)
+      dragPosition != null || fingerDragging -> lensTrailPosition.animateTo(
+        trailTarget,
+        spring(stiffness = 420f, dampingRatio = 0.84f),
+      )
+      else -> lensTrailPosition.animateTo(
+        trailTarget,
+        spring(
+          stiffness = 240f,
+          dampingRatio = (0.80f - 0.05f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.72f, 0.90f),
+        ),
+      )
     }
   }
   var hoveredTab by remember { mutableIntStateOf(targetIndex.toInt().coerceIn(0, lastIndex)) }
@@ -649,10 +697,23 @@ private fun ExpressivePillNavigationBar(
   val visualFloor = visualPosition.toInt().coerceIn(0, lastIndex)
   val visualCeil = (visualFloor + 1).coerceAtMost(lastIndex)
   val visualFraction = (visualPosition - visualFloor).coerceIn(0f, 1f)
-  val lensBaseLeft = if (tabOffsets.isEmpty()) startPadding else
+  val leadLeft = if (tabOffsets.isEmpty()) startPadding else
     androidx.compose.ui.unit.lerp(tabOffsets[visualFloor], tabOffsets[visualCeil], visualFraction)
-  val lensBaseWidth = if (tabWidths.isEmpty()) inactiveTabWidth else
+  val leadWidth = if (tabWidths.isEmpty()) inactiveTabWidth else
     androidx.compose.ui.unit.lerp(tabWidths[visualFloor], tabWidths[visualCeil], visualFraction)
+  val visualTrailPosition = (if (!motionAllowed) visualPosition else lensTrailPosition.value)
+    .coerceIn(0f, lastIndex.toFloat())
+  val trailFloor = visualTrailPosition.toInt().coerceIn(0, lastIndex)
+  val trailCeil = (trailFloor + 1).coerceAtMost(lastIndex)
+  val trailFraction = (visualTrailPosition - trailFloor).coerceIn(0f, 1f)
+  val trailLeft = if (tabOffsets.isEmpty()) startPadding else
+    androidx.compose.ui.unit.lerp(tabOffsets[trailFloor], tabOffsets[trailCeil], trailFraction)
+  val trailWidth = if (tabWidths.isEmpty()) inactiveTabWidth else
+    androidx.compose.ui.unit.lerp(tabWidths[trailFloor], tabWidths[trailCeil], trailFraction)
+  val elasticStretch = kotlin.math.abs(visualPosition - visualTrailPosition).coerceIn(0f, 1f)
+  val lensBaseLeft = minOf(leadLeft, trailLeft)
+  val lensBaseRight = maxOf(leadLeft + leadWidth, trailLeft + trailWidth)
+  val lensBaseWidth = (lensBaseRight - lensBaseLeft).coerceAtLeast(inactiveTabWidth)
   val direction = NavigationGlassMotionPolicy.clampDirection(
     if (fingerDragging) position - (pagerState?.settledPage ?: 0) else targetIndex - lensPosition.value,
   )
@@ -723,8 +784,8 @@ private fun ExpressivePillNavigationBar(
             .width(with(density) { lensGeometry.width.toDp() })
             .height(44.dp)
             .graphicsLayer {
-              scaleX = dragBulge + 0.045f * deformMag
-              scaleY = dragBulge - 0.025f * deformMag
+              scaleX = dragBulge + 0.03f * deformMag
+              scaleY = dragBulge + 0.045f * elasticStretch - 0.02f * deformMag
             }
             .drawWithCache {
               val corner = CornerRadius(size.height / 2f)
@@ -922,3 +983,198 @@ val LocalMainNavigationBar =
   compositionLocalOf<@Composable (Modifier) -> Unit> {
     { }
   }
+
+@Composable
+private fun LandscapeNavigationRail(
+  visibleTabs: List<MainScreen.MainTab>,
+  selectedTab: MainScreen.MainTab,
+  onTabSelected: (MainScreen.MainTab) -> Unit,
+) {
+  val haptics = LocalHapticFeedback.current
+  val appearance = koinInject<AppearancePreferences>()
+  val liquidGlassSurfaces by appearance.liquidGlassSurfaces.collectAsState()
+  val glassOpacity by appearance.glassSurfaceOpacity.collectAsState()
+  val glassHighlight by appearance.glassSurfaceHighlight.collectAsState()
+  val glassTuning = app.infinity.mpvz.ui.theme.LocalGlassCustomization.current
+  val glassMotion = glassTuning.motion
+  val motionAllowed = liquidGlassSurfaces && rememberBrowserGlassMotionAllowed()
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+  val lastIndex = (visibleTabs.size - 1).coerceAtLeast(0)
+  val targetIndex = visibleTabs.indexOf(selectedTab).coerceAtLeast(0).toFloat()
+  val railLead = remember { Animatable(targetIndex) }
+  val railTrail = remember { Animatable(targetIndex) }
+
+  LaunchedEffect(targetIndex, motionAllowed, glassMotion) {
+    if (!motionAllowed) {
+      railLead.snapTo(targetIndex)
+    } else {
+      railLead.animateTo(
+        targetIndex,
+        spring(
+          stiffness = 620f,
+          dampingRatio = (0.68f - 0.06f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.60f, 0.84f),
+        ),
+      )
+    }
+  }
+  LaunchedEffect(targetIndex, motionAllowed, glassMotion) {
+    if (!motionAllowed) {
+      railTrail.snapTo(targetIndex)
+    } else {
+      railTrail.animateTo(
+        targetIndex,
+        spring(
+          stiffness = 240f,
+          dampingRatio = (0.80f - 0.05f * (glassMotion - 1f).coerceIn(-0.5f, 1f)).coerceIn(0.72f, 0.90f),
+        ),
+      )
+    }
+  }
+
+  val itemHeight = 52.dp
+  val itemSpacing = 6.dp
+  val itemStep = itemHeight + itemSpacing
+  val leadPos = (if (motionAllowed) railLead.value else targetIndex).coerceIn(0f, lastIndex.toFloat())
+  val trailPos = (if (motionAllowed) railTrail.value else targetIndex).coerceIn(0f, lastIndex.toFloat())
+  val topPos = minOf(leadPos, trailPos)
+  val bottomPos = maxOf(leadPos, trailPos)
+  val elasticStretch = kotlin.math.abs(leadPos - trailPos).coerceIn(0f, 1f)
+  val pillTop = itemStep * topPos
+  val pillHeight = itemHeight + itemStep * (bottomPos - topPos)
+
+  val accentTint = app.infinity.mpvz.ui.theme.CleanFrostedGlassPolicy.vibrantAccent(MaterialTheme.colorScheme.primary, isDark)
+  val dropletFillTop = if (liquidGlassSurfaces) {
+    if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
+  } else {
+    MaterialTheme.colorScheme.secondaryContainer
+  }
+  val dropletFillBottom = if (liquidGlassSurfaces) {
+    if (isDark) accentTint.copy(alpha = 0.22f) else accentTint.copy(alpha = 0.14f)
+  } else {
+    MaterialTheme.colorScheme.secondaryContainer
+  }
+  val dropletRimTop = if (liquidGlassSurfaces) Color.White.copy(alpha = if (isDark) 0.34f else 0.90f) else Color.Transparent
+  val dropletRimBottom = if (liquidGlassSurfaces) Color.White.copy(alpha = if (isDark) 0.10f else 0.30f) else Color.Transparent
+
+  Box(
+    modifier = Modifier
+      .fillMaxHeight()
+      .displayCutoutPadding()
+      .statusBarsPadding()
+      .navigationBarsPadding()
+      .padding(start = 10.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    BrowserGlassSurface(
+      enabled = liquidGlassSurfaces,
+      opacity = glassOpacity,
+      highlight = glassHighlight,
+      cornerRadius = 32.dp,
+      selected = false,
+      modifier = Modifier.width(76.dp),
+    ) {
+      Box(
+        modifier = Modifier
+          .verticalScroll(rememberScrollState())
+          .padding(vertical = 10.dp, horizontal = 6.dp),
+      ) {
+        if (visibleTabs.isNotEmpty()) {
+          Box(
+            modifier = Modifier
+              .offset(y = pillTop)
+              .fillMaxWidth()
+              .height(pillHeight)
+              .graphicsLayer {
+                scaleX = 1f + 0.045f * elasticStretch
+              }
+              .drawWithCache {
+                val corner = CornerRadius(20.dp.toPx())
+                val fillBrush = Brush.verticalGradient(listOf(dropletFillTop, dropletFillBottom))
+                val rimBrush = Brush.verticalGradient(listOf(dropletRimTop, Color.Transparent, dropletRimBottom))
+                val rimStroke = Stroke(0.75.dp.toPx())
+                onDrawBehind {
+                  drawRoundRect(fillBrush, cornerRadius = corner)
+                  if (liquidGlassSurfaces) {
+                    drawRoundRect(rimBrush, cornerRadius = corner, style = rimStroke)
+                  }
+                }
+              },
+          )
+        }
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(itemSpacing),
+        ) {
+          visibleTabs.forEachIndexed { index, tab ->
+            val isSelected = tab == selectedTab
+            val tabFraction = (1f - kotlin.math.abs(leadPos - index)).coerceIn(0f, 1f)
+            val labelText = when (tab) {
+              MainScreen.MainTab.HOME -> stringResource(R.string.ui_home)
+              MainScreen.MainTab.MUSIC -> stringResource(R.string.ui_music)
+              MainScreen.MainTab.RECENTS -> stringResource(R.string.ui_recents)
+              MainScreen.MainTab.PLAYLISTS -> stringResource(R.string.ui_playlists)
+              MainScreen.MainTab.NETWORK -> stringResource(R.string.ui_network)
+              MainScreen.MainTab.JELLYFIN -> stringResource(R.string.ui_jellyfin)
+              MainScreen.MainTab.NAVIDROME -> stringResource(R.string.pref_navidrome_title)
+              MainScreen.MainTab.AUDIOBOOKS -> stringResource(R.string.audiobooks_title)
+              MainScreen.MainTab.PROFILE -> stringResource(R.string.ui_profile)
+            }
+            val itemTint = androidx.compose.ui.graphics.lerp(
+              MaterialTheme.colorScheme.onSurfaceVariant,
+              MaterialTheme.colorScheme.onSurface,
+              tabFraction,
+            )
+            val tabInteraction = remember { MutableInteractionSource() }
+            val tabPressed by tabInteraction.collectIsPressedAsState()
+            val tabPressScale by animateFloatAsState(
+              targetValue = if (tabPressed && motionAllowed) 0.92f else 1f,
+              animationSpec = spring(stiffness = 700f, dampingRatio = 0.65f),
+              label = "rail_tab_press_scale",
+            )
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(itemHeight)
+                .graphicsLayer {
+                  scaleX = tabPressScale
+                  scaleY = tabPressScale
+                }
+                .clip(RoundedCornerShape(20.dp))
+                .clickable(
+                  interactionSource = tabInteraction,
+                  indication = if (liquidGlassSurfaces && motionAllowed) null else androidx.compose.material3.ripple(bounded = true),
+                ) {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onTabSelected(tab)
+                }
+                .padding(horizontal = 4.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+            ) {
+              when (tab) {
+                MainScreen.MainTab.HOME -> Icon(Icons.RoundedFilled.Home, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.MUSIC -> Icon(Icons.RoundedFilled.Audiotrack, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.RECENTS -> Icon(Icons.RoundedFilled.History, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.PLAYLISTS -> Icon(Icons.RoundedFilled.PlaylistPlay, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.NETWORK -> Icon(Icons.RoundedFilled.BringYourOwnIp, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.JELLYFIN -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_jellyfin), contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.NAVIDROME -> androidx.compose.material3.Icon(painter = painterResource(R.drawable.ic_navidrome), contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.AUDIOBOOKS -> Icon(Icons.RoundedFilled.AudiobookWave, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+                MainScreen.MainTab.PROFILE -> Icon(Icons.RoundedFilled.Person, contentDescription = labelText, tint = itemTint, modifier = Modifier.size(21.dp))
+              }
+              Text(
+                text = labelText,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                color = itemTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}

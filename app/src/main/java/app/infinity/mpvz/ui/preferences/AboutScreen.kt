@@ -187,13 +187,13 @@ object AboutScreen : Screen {
                         .stringResource(app.infinity.mpvz.R.string.app_name),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
-                    color = cs.onPrimaryContainer,
+                    color = cs.onSurface,
                   )
                   Spacer(Modifier.height(4.dp))
                   Text(
                     text = "v$versionName $buildType",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onPrimaryContainer.copy(alpha = 0.85f),
+                    color = cs.onSurfaceVariant,
                   )
                   Spacer(Modifier.height(8.dp))
                   Surface(
@@ -207,7 +207,7 @@ object AboutScreen : Screen {
                       modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                       style = MaterialTheme.typography.titleSmall,
                       fontWeight = FontWeight.SemiBold,
-                      color = cs.onPrimaryContainer,
+                      color = cs.onSurface,
                     )
                   }
                 }
@@ -308,7 +308,7 @@ object AboutScreen : Screen {
                         app.infinity.mpvz.R.string.ui_device_info,
                       ),
                     modifier = Modifier.size(20.dp),
-                    tint = cs.onPrimaryContainer,
+                    tint = cs.onSurface,
                   )
                   Spacer(modifier = Modifier.width(8.dp))
                   Text(
@@ -317,13 +317,13 @@ object AboutScreen : Screen {
                         .stringResource(app.infinity.mpvz.R.string.ui_device_info),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onPrimaryContainer,
+                    color = cs.onSurface,
                   )
                 }
                 Text(
                   text = collectDeviceInfo(),
                   style = MaterialTheme.typography.bodySmall,
-                  color = cs.onPrimaryContainer.copy(alpha = 0.85f),
+                  color = cs.onSurfaceVariant,
                 )
               }
             }
@@ -1063,7 +1063,7 @@ private val OPEN_SOURCE_LIBRARIES =
     ),
     OpenSourceLibrary(
       name = "FFmpeg tools",
-      artifact = "app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so, libffprobe_exec.so",
+      artifact = "app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so",
       descriptionRes = R.string.oss_ffmpeg_cli_description,
       license = "LGPL-2.1-or-later",
       url = "https://github.com/hzw1199/Android-FFmpeg-Prebuilt",

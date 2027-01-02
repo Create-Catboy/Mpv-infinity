@@ -265,33 +265,42 @@ class PlayerActivity :
       media3FlowVisibilityResolverDebug = decoderPreferences.mpvFlowVisibilityResolverDebug.get(),
       media3FlowSoftBlendDebug = decoderPreferences.mpvFlowSoftBlendDebug.get(),
     ).also { engine ->
+      val activityRef = WeakReference(this)
       engine.onEnded = { itemToken ->
-        val callbackToken = capturePlayerObserverCallbackToken()
-        runOnUiThread {
-          if (!isPlayerObserverCallbackCurrent(callbackToken) ||
-            !PlaybackItemEpochPolicy.isCurrent(
-              itemToken,
-              currentEpoch = engine.currentPlaybackMediaEpoch,
-              currentPlaybackGeneration = PlaybackSession.state.value.generation,
-            ) ||
-            !ownsPlaybackSession() || isFinishing || isDestroyed ||
-            !isNativeEngineActive() || nativeEngineOrNull() !== engine
-          ) return@runOnUiThread
-          handleNativePlaybackEnded()
+        val activity = activityRef.get()
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+          val callbackToken = activity.capturePlayerObserverCallbackToken()
+          activity.runOnUiThread {
+            val host = activityRef.get() ?: return@runOnUiThread
+            if (!host.isPlayerObserverCallbackCurrent(callbackToken) ||
+              !PlaybackItemEpochPolicy.isCurrent(
+                itemToken,
+                currentEpoch = engine.currentPlaybackMediaEpoch,
+                currentPlaybackGeneration = PlaybackSession.state.value.generation,
+              ) ||
+              !host.ownsPlaybackSession() || host.isFinishing || host.isDestroyed ||
+              !host.isNativeEngineActive() || host.nativeEngineOrNull() !== engine
+            ) return@runOnUiThread
+            host.handleNativePlaybackEnded()
+          }
         }
       }
       engine.onPlaybackError = { error, itemToken ->
-        val callbackToken = capturePlayerObserverCallbackToken()
-        runOnUiThread {
-          if (!isPlayerObserverCallbackCurrent(callbackToken) ||
-            !PlaybackItemEpochPolicy.isCurrent(
-              itemToken,
-              currentEpoch = engine.currentPlaybackMediaEpoch,
-              currentPlaybackGeneration = PlaybackSession.state.value.generation,
-            ) ||
-            !ownsPlaybackSession() || !isNativeEngineActive() || nativeEngineOrNull() !== engine
-          ) return@runOnUiThread
-          handleNativePlaybackError(error)
+        val activity = activityRef.get()
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+          val callbackToken = activity.capturePlayerObserverCallbackToken()
+          activity.runOnUiThread {
+            val host = activityRef.get() ?: return@runOnUiThread
+            if (!host.isPlayerObserverCallbackCurrent(callbackToken) ||
+              !PlaybackItemEpochPolicy.isCurrent(
+                itemToken,
+                currentEpoch = engine.currentPlaybackMediaEpoch,
+                currentPlaybackGeneration = PlaybackSession.state.value.generation,
+              ) ||
+              !host.ownsPlaybackSession() || !host.isNativeEngineActive() || host.nativeEngineOrNull() !== engine
+            ) return@runOnUiThread
+            host.handleNativePlaybackError(error)
+          }
         }
       }
     }
@@ -3162,7 +3171,7 @@ class PlayerActivity :
           enabled = glass,
           visible = !isInPictureInPictureMode && (controls || glassDrawerVisible || sheet != Sheets.None || panel != Panels.None || volumeSliderShown || brightnessSliderShown),
           audioOnly = audioOnly || hasPreclassifiedMusicLaunch(),
-          hdr = hdr,
+          hdr = false,
           generation = Triple(glassMediaGeneration, state.generation, state.currentItem?.stableId),
           isReady = {
             if (nativeActive) nativeFrame
@@ -3211,7 +3220,7 @@ class PlayerActivity :
       val orientation = LocalConfiguration.current.orientation
       val nativeActive = glassEngineMode == PlaybackEngineMode.NATIVE
       val ambientHdrActive =
-        hdrScreenMode != HdrScreenMode.OFF ||
+        (!nativeActive && hdrScreenMode != HdrScreenMode.OFF) ||
           playbackState.currentItem?.hdrMetadata == true ||
           (nativeActive &&
             (nativeSnapshot.videoDynamicRange in setOf("HDR10", "HLG", "Dolby Vision") ||
@@ -3268,9 +3277,16 @@ class PlayerActivity :
           playbackReady &&
           !active &&
           videoZoom < 0f
-      // Skip PixelCopy ambient capture on HDR surfaces so SurfaceFlinger/HWC keeps the video on
-      // the zero-copy hardware HDR overlay plane instead of falling back to SDR GPU composition.
-      val captureActive = !ambientHdrActive && (active || revealsAmbientBackdrop)
+      val tintOnlyCapture =
+        enabled &&
+          lifecycleActive &&
+          !isAudioOnly &&
+          !isAmbientPipMode &&
+          playbackReady &&
+          !active &&
+          !revealsAmbientBackdrop
+      // Keep ambient backdrop and glass tint active across both SDR and HDR playback in any orientation.
+      val captureActive = active || revealsAmbientBackdrop || tintOnlyCapture
       val ambientSurface = if (nativeActive) {
         binding.media3Player.videoSurfaceView as? android.view.SurfaceView
       } else {
@@ -3281,7 +3297,7 @@ class PlayerActivity :
           surfaceView = surface,
           active = captureActive,
           playbackGeneration = ambientPlaybackKey,
-          hdrScreenMode = hdrScreenMode,
+          hdrScreenMode = HdrScreenMode.OFF,
           orientation = orientation,
           isSurfaceReadyProvider = {
             if (nativeActive) {
@@ -3311,6 +3327,7 @@ class PlayerActivity :
       // YouTube Ambient's SurfaceView aligned with the newly cropped content rectangle.
       val showAmbientBackdrop = presentationActive ||
         (revealsAmbientBackdrop && ambientFrame.supported && ambientFrame.frame != null)
+      val zoomedIn = videoZoom > 0.001f
       LaunchedEffect(
         active,
         presentationActive,
@@ -3319,6 +3336,8 @@ class PlayerActivity :
         videoCrop,
         videoAspect,
         customAspectRatio,
+        orientation,
+        zoomedIn,
       ) {
         // Do not resize the video until a real ambient frame exists. Otherwise MPV briefly
         // renders fullscreen and is then compressed into the ambient aspect window.
@@ -3327,9 +3346,10 @@ class PlayerActivity :
       }
 
       // Player glass cannot sample this ComposeView, so share its colour with the controls.
-      LaunchedEffect(presentationActive, showAmbientBackdrop, ambientFrame.base) {
+      val publishAmbientTint = showAmbientBackdrop || (tintOnlyCapture && ambientFrame.supported)
+      LaunchedEffect(presentationActive, showAmbientBackdrop, publishAmbientTint, ambientFrame.base) {
         app.infinity.mpvz.ui.theme.PlayerAmbientTint.publish(
-          if (showAmbientBackdrop) ambientFrame.base else null,
+          if (publishAmbientTint) ambientFrame.base else null,
         )
       }
       androidx.compose.runtime.DisposableEffect(Unit) {
@@ -3349,6 +3369,8 @@ class PlayerActivity :
         ) {
           viewModel.setAmbientLifecycleActive(true)
           binding.player.alpha = 1f
+        } else if (nativeActive && nativeFrameAvailable) {
+          viewModel.setAmbientLifecycleActive(true)
         }
       }
 
@@ -3397,6 +3419,14 @@ class PlayerActivity :
     val nativeActive = isNativeEngineActive()
     val videoView = if (nativeActive) binding.media3Player else binding.player
     if (!isVideoAmbientPresentationActive || videoView.visibility != View.VISIBLE) return
+    if (nativeActive) {
+      restoreFullSizePlayerBounds()
+      return
+    }
+    if (viewModel.videoZoom.value > 0.001f) {
+      restoreFullSizePlayerBounds()
+      return
+    }
     // Keep the entire viewport available for the automatic scale, including the side margins.
     val dynamic = if (nativeActive) playerPreferences.dynamicCrop.get() else viewModel.mpvDynamicCrop.value
     if (dynamic) {
@@ -3431,6 +3461,16 @@ class PlayerActivity :
     val videoWidth = bounds.width
     val videoHeight = bounds.height
 
+    binding.root.clipChildren = false
+    binding.root.clipToPadding = false
+    if (nativeActive) {
+      binding.media3Player.clipChildren = false
+      binding.media3Player.clipToPadding = false
+      (binding.media3Player.videoSurfaceView?.parent as? ViewGroup)?.apply {
+        clipChildren = false
+        clipToPadding = false
+      }
+    }
     val params = videoView.layoutParams as ConstraintLayout.LayoutParams
     if (params.width == videoWidth && params.height == videoHeight) return
     params.width = videoWidth
@@ -3540,7 +3580,15 @@ class PlayerActivity :
         }.collect { (position, flips, crop) ->
           val (zoom, manualX, manualY) = position
           // Keep the subtitle overlays outside the native surface transform.
+          binding.root.clipChildren = false
+          binding.root.clipToPadding = false
+          binding.media3Player.clipChildren = false
+          binding.media3Player.clipToPadding = false
           binding.media3Player.videoSurfaceView?.apply {
+            (parent as? ViewGroup)?.apply {
+              clipChildren = false
+              clipToPadding = false
+            }
             val scale = 2f.pow(zoom) * (nativeEngineOrNull()?.directCropScale ?: 1f)
             this.scaleX = if (flips.isMirrored) -scale else scale
             this.scaleY = if (flips.isVerticalFlipped) -scale else scale
@@ -3985,6 +4033,10 @@ class PlayerActivity :
     }
 
 
+    runCatching {
+      nativeEngineOrNull()?.onEnded = null
+      nativeEngineOrNull()?.onPlaybackError = null
+    }
     runCatching {
       mediaLoadJob?.cancel()
       cancelPlaybackLoadRecovery()
@@ -10739,7 +10791,7 @@ class PlayerActivity :
     }
     val orientationPref = playerPreferences.orientation.get()
 
-    requestedOrientation =
+    val targetOrientation =
       when (orientationPref) {
         PlayerOrientation.Free -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
         PlayerOrientation.Video -> {
@@ -10747,9 +10799,9 @@ class PlayerActivity :
           val aspect = runCatching { player.getVideoOutAspect() }.getOrNull()
           Log.d(TAG, "setOrientation - Video mode: aspect=$aspect")
           if (aspect == null || aspect <= 0.0) {
-            // Aspect not available yet - wait for video-params/aspect update
-            Log.d(TAG, "setOrientation - Aspect not available, defaulting to landscape")
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            // Aspect not available yet - keep current orientation until video-params/aspect arrives
+            Log.d(TAG, "setOrientation - Aspect not available, waiting without rotating")
+            return
           } else {
             // Aspect available - set correct orientation now
             val orientation =
@@ -10770,6 +10822,7 @@ class PlayerActivity :
         PlayerOrientation.ReverseLandscape -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
         PlayerOrientation.SensorLandscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       }
+    if (requestedOrientation != targetOrientation) requestedOrientation = targetOrientation
   }
 
   internal fun hasManualOrientationOverride(): Boolean = manualOrientationOverride

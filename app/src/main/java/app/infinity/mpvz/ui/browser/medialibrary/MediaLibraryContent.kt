@@ -39,6 +39,7 @@ import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -376,8 +377,19 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
         putExtra("is_audio", video.isAudio)
         putExtra("title", video.displayName)
         putExtra("local_media_path", video.path)
+        if (video.width > 0) putExtra(PlayerActivity.EXTRA_VIDEO_WIDTH, video.width)
+        if (video.height > 0) putExtra(PlayerActivity.EXTRA_VIDEO_HEIGHT, video.height)
       }
-    context.startActivity(intent)
+    if (video.isAudio || mediaType == MediaLibraryType.Audio) {
+      val options = android.app.ActivityOptions.makeCustomAnimation(
+        context,
+        app.infinity.mpvz.R.anim.slide_in_up,
+        0,
+      ).toBundle()
+      context.startActivity(intent, options)
+    } else {
+      context.startActivity(intent)
+    }
   }
 
   BackHandler(enabled = selectionManager.isInSelectionMode || isSearching || (isFabExpanded.value && !quickPlayFabDirect)) {
@@ -519,8 +531,9 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
           isFabVisible.value &&
           !MainScreen.getPermissionDeniedState()
 
+      val isLandscapeMedia = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
       FloatingActionButtonMenu(
-        modifier = Modifier.padding(bottom = (navigationBarHeight - 16.dp).coerceAtLeast(0.dp)),
+        modifier = Modifier.padding(bottom = if (isLandscapeMedia) 0.dp else (navigationBarHeight - 16.dp).coerceAtLeast(0.dp)),
         expanded = isFabExpanded.value && !quickPlayFabDirect,
         button = {
           TooltipBox(
@@ -586,6 +599,9 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
         ) {
           if (!quickPlayFabDirect) {
             FloatingActionButtonMenuItem(
+              modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+              containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+              contentColor = MaterialTheme.colorScheme.onSurface,
               onClick = {
                 isFabExpanded.value = false
                 filePicker.launch(arrayOf(if (mediaType == MediaLibraryType.Audio) "audio/*" else "video/*"))
@@ -600,6 +616,9 @@ fun MediaLibraryContent(forceAudio: Boolean = false) {
             )
 
             FloatingActionButtonMenuItem(
+              modifier = Modifier.settingsGlassSurface(cornerRadius = 20.dp, independent = true),
+              containerColor = settingsGlassContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh),
+              contentColor = MaterialTheme.colorScheme.onSurface,
               onClick = {
                 isFabExpanded.value = false
                 coroutineScope.launch {

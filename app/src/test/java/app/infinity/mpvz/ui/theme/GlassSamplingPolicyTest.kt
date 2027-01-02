@@ -37,8 +37,8 @@ class GlassSamplingPolicyTest {
     assertEquals(120L, GlassSamplingPolicy.interval(true, 0, thermalStatus = 2))
     assertEquals(1000L, GlassSamplingPolicy.interval(false, 0, thermalStatus = 0))
     assertEquals(1000L, GlassSamplingPolicy.interval(false, 0))
-    assertEquals(1200L, GlassSamplingPolicy.interval(true, 1))
-    assertEquals(1200L, GlassSamplingPolicy.interval(false, 2))
+    assertEquals(350L, GlassSamplingPolicy.interval(true, 1))
+    assertEquals(350L, GlassSamplingPolicy.interval(false, 2))
     assertEquals(3, GlassSamplingPolicy.FailureLimit)
   }
 

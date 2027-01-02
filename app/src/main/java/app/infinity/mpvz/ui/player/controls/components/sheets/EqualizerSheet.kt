@@ -9,6 +9,7 @@ package app.infinity.mpvz.ui.player.controls.components.sheets
 
 import app.infinity.mpvz.presentation.components.PlayerSheet
 import app.infinity.mpvz.ui.preferences.components.settingsGlassContainerColor
+import app.infinity.mpvz.ui.preferences.components.settingsGlassEnabled
 import app.infinity.mpvz.ui.preferences.components.settingsGlassSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -538,6 +540,10 @@ private fun PresetChip(
   isEnabled: Boolean,
   onClick: (() -> Unit)?,
 ) {
+  val glassOn = settingsGlassEnabled()
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val selectedGlassFill = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.32f else 0.18f)
+  val selectedBg = settingsGlassContainerColor(MaterialTheme.colorScheme.primaryContainer)
   Box(
     contentAlignment = Alignment.Center,
     modifier =
@@ -547,7 +553,7 @@ private fun PresetChip(
         .settingsGlassSurface(cornerRadius = 999.dp)
         .background(
           if (isSelected) {
-            settingsGlassContainerColor(MaterialTheme.colorScheme.primaryContainer)
+            if (glassOn) selectedGlassFill else selectedBg
           } else {
             Color.Transparent
           },
@@ -555,7 +561,7 @@ private fun PresetChip(
           BorderStroke(
             1.dp,
             if (isSelected) {
-              MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+              MaterialTheme.colorScheme.primary.copy(alpha = if (glassOn) 0.72f else 0.5f)
             } else {
               MaterialTheme.colorScheme.outlineVariant
             },
@@ -566,10 +572,14 @@ private fun PresetChip(
   ) {
     Text(
       text = preset.displayName,
-      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+      style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium),
       color =
         if (isSelected) {
-          MaterialTheme.colorScheme.onPrimaryContainer
+          if (glassOn) {
+            if (isDark) Color.White else MaterialTheme.colorScheme.primary
+          } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+          }
         } else {
           MaterialTheme.colorScheme.onSurface
         },

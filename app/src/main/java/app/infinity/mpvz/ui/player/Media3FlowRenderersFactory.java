@@ -132,6 +132,7 @@ public final class Media3FlowRenderersFactory extends DefaultRenderersFactory {
     @Override
     protected int supportsFormat(MediaCodecSelector mediaCodecSelector, Format format) {
       if (!flowSink.isPreflightAvailable()
+          || !flowSink.isInterpolationEnabled()
           || !Media3FlowVideoSink.supportsFormat(format, flowSink.isInterpolationEnabled())) {
         return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE);
       }

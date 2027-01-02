@@ -57,14 +57,14 @@ private const val DISPLAY_WIDTH = 192
 private const val DISPLAY_HEIGHT = 108
 private const val DECIMATION = 2
 
-private const val CAPTURE_INTERVAL_MS = 200L
+private const val CAPTURE_INTERVAL_MS = 33L
 private const val IDLE_INTERVAL_MS = 1000L
-private const val PALETTE_REFRESH_INTERVAL_MS = 800L
-private const val SMOOTH_INTERVAL_MS = 60L
+private const val PALETTE_REFRESH_INTERVAL_MS = 0L
+private const val SMOOTH_INTERVAL_MS = 16L
 private const val SMOOTH_IDLE_INTERVAL_MS = 200L
-private const val SMOOTH_TIME_CONSTANT_MS = 180f
+private const val SMOOTH_TIME_CONSTANT_MS = 45f
 private const val CONVERGENCE_EPSILON = 0.0015f
-private const val FRAME_CHANGE_THRESHOLD = 2
+private const val FRAME_CHANGE_THRESHOLD = 1
 private const val CHANGE_SAMPLE_STEP = 7
 private const val MAX_BACKOFF_MULTIPLIER = 4L
 private const val FAILURES_BEFORE_FALLBACK = 2
@@ -234,6 +234,7 @@ private class VideoAmbientPipeline : AutoCloseable {
     }
 
     while (currentCoroutineContext().isActive && supported && !closed) {
+      val frameStartMs = SystemClock.elapsedRealtime()
       var cadence = IDLE_INTERVAL_MS
       if (isSurfaceReady() && surfaceView.width > 0 && surfaceView.height > 0) {
         when (captureSurface(surfaceView, sample, pixelCopyHandler)) {
@@ -272,7 +273,10 @@ private class VideoAmbientPipeline : AutoCloseable {
           }
         }
       }
-      if (supported && !closed) delay(cadence)
+      if (supported && !closed) {
+        val elapsedMs = (SystemClock.elapsedRealtime() - frameStartMs).coerceAtLeast(0L)
+        delay((cadence - elapsedMs).coerceAtLeast(1L))
+      }
     }
   }
 
@@ -582,14 +586,14 @@ private suspend fun captureSurface(
   }
 
 private fun extractAmbientColors(bitmap: Bitmap): Pair<Color?, Color?> {
-  val palette = Palette.from(bitmap).clearFilters().generate()
+  val palette = Palette.from(bitmap).maximumColorCount(8).resizeBitmapArea(48 * 27).clearFilters().generate()
   val usableSwatches =
     palette.swatches
       .filter { it.population >= MIN_COLOR_POPULATION }
       .sortedByDescending { swatch ->
         val hsl = swatch.hsl
         val lumaFit = 1f - abs(hsl[2].coerceIn(0f, 1f) - 0.56f)
-        (hsl[1] * 1.5f + lumaFit) * swatch.population
+        (0.45f * hsl[1] + lumaFit) * swatch.population
       }
 
   val base =

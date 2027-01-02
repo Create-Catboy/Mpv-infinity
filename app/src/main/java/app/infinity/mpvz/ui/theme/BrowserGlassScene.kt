@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -214,8 +215,9 @@ fun BrowserGlassSceneHost(
   val hostFrostedFast = hostTuning.frostedFast
   val hostSharedBlur = rememberSharedFrostedBlurEffect(enabled && allowed && hostFrostedFast, hostTuning.frost)
   val amoledBackdrop = MaterialTheme.colorScheme.background == Color.Black
-  val producerTop = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-  val producerBottom = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.secondary.copy(alpha = 0.06f)
+  val lightBackdrop = MaterialTheme.colorScheme.background.luminance() >= 0.5f
+  val producerTop = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.primary.copy(alpha = if (lightBackdrop) 0.05f else 0.12f)
+  val producerBottom = if (amoledBackdrop) Color.Transparent else MaterialTheme.colorScheme.secondary.copy(alpha = if (lightBackdrop) 0f else 0.06f)
   val producerBrush = remember(producerTop, producerBottom) {
     Brush.verticalGradient(listOf(producerTop, producerBottom))
   }
@@ -344,6 +346,7 @@ fun BrowserGlassPopupSceneHost(
   popupScene.ownerView = hostView
   val canCapture = enabled && rootCapabilities.capture
   val popupTuning = LocalGlassCustomization.current
+  val popupBackgroundColor = MaterialTheme.colorScheme.background
   val popupFrostedFast = popupTuning.frostedFast
   val popupSharedBlur = rememberSharedFrostedBlurEffect(canCapture && popupFrostedFast, popupTuning.frost, popupFloor = true)
   DisposableEffect(popupScene) { onDispose { popupScene.invalidate() } }
@@ -377,6 +380,7 @@ fun BrowserGlassPopupSceneHost(
                 popupScene.captureScale = downscale
                 if (popupLayer.renderEffect !== popupSharedBlur) popupLayer.renderEffect = popupSharedBlur
                 popupLayer.record(size = IntSize(capW, capH)) {
+                  drawRect(popupBackgroundColor)
                   scale(downscale, downscale, pivot = Offset.Zero) {
                     this@drawWithContent.drawContent()
                   }
@@ -385,6 +389,7 @@ fun BrowserGlassPopupSceneHost(
                 popupScene.captureScale = 1f
                 if (popupLayer.renderEffect != null) popupLayer.renderEffect = null
                 popupLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
+                  drawRect(popupBackgroundColor)
                   this@drawWithContent.drawContent()
                 }
               }
@@ -424,6 +429,7 @@ fun BrowserGlassRouteContentHost(
   popupScene.ownerView = hostView
   val canCapture = enabled && rootCapabilities.capture
   val routeTuning = LocalGlassCustomization.current
+  val routeBackgroundColor = MaterialTheme.colorScheme.background
   val routeFrostedFast = routeTuning.frostedFast
   val routeSharedBlur = rememberSharedFrostedBlurEffect(canCapture && routeFrostedFast, routeTuning.frost)
   val routePopupSharedBlur = rememberSharedFrostedBlurEffect(canCapture && routeFrostedFast, routeTuning.frost, popupFloor = true)
@@ -475,6 +481,7 @@ fun BrowserGlassRouteContentHost(
                     popupScene.captureScale = downscale
                     if (popupLayer.renderEffect !== routePopupSharedBlur) popupLayer.renderEffect = routePopupSharedBlur
                     popupLayer.record(size = IntSize(capW, capH)) {
+                      drawRect(routeBackgroundColor)
                       scale(downscale, downscale, pivot = Offset.Zero) {
                         this@drawWithContent.drawContent()
                       }
@@ -483,6 +490,7 @@ fun BrowserGlassRouteContentHost(
                     popupScene.captureScale = 1f
                     if (popupLayer.renderEffect != null) popupLayer.renderEffect = null
                     popupLayer.record(size = IntSize(size.width.toInt(), size.height.toInt())) {
+                      drawRect(routeBackgroundColor)
                       this@drawWithContent.drawContent()
                     }
                   }
@@ -505,6 +513,7 @@ fun BrowserGlassRouteContentHost(
                   navContentScene.captureScale = downscale
                   if (navLayer.renderEffect !== routeSharedBlur) navLayer.renderEffect = routeSharedBlur
                   navLayer.record(size = IntSize(capW, capH)) {
+                    drawRect(routeBackgroundColor)
                     clipRect {
                       scale(downscale, downscale, pivot = Offset.Zero) {
                         translate(top = -stripTop) { this@drawWithContent.drawContent() }
@@ -515,6 +524,7 @@ fun BrowserGlassRouteContentHost(
                   navContentScene.captureScale = 1f
                   if (navLayer.renderEffect != null) navLayer.renderEffect = null
                   navLayer.record(size = IntSize(size.width.toInt(), stripHeight)) {
+                    drawRect(routeBackgroundColor)
                     clipRect {
                       translate(top = -stripTop) { this@drawWithContent.drawContent() }
                     }
@@ -890,10 +900,11 @@ internal fun Modifier.browserGlassPane(
           // Until the popup producer records its first frame (or when it cannot), a popup pane
           // frosts the route content instead of painting the flat no-scene film. The popup window
           // is never inside the recorded route tree, so this cannot sample itself.
-          val frostScene = if (!popupSceneReady && popupWindow && routeScene != null) routeScene else scene
+          val frostScene = if (!popupSceneReady && popupWindow && routeScene != null && !routeScene.isFlatStaticSolid) routeScene else scene
           val bounds = frostScene?.stripBounds
           val hasScene = frostScene != null && bounds != null && bounds.width > 0f && bounds.height > 0f &&
             GlassScenePolicy.canDrawRecordedScene(frostScene.isRecording, frostScene.hasValidDisplayList)
+          val drewBackdrop = hasScene && !frostScene!!.isFlatStaticSolid
           if (!hasScene && popupWindow && app.infinity.mpvz.BuildConfig.DEBUG && !sceneMissLogged[0]) {
             sceneMissLogged[0] = true
             android.util.Log.d(
@@ -951,7 +962,7 @@ internal fun Modifier.browserGlassPane(
               )
             } else {
               val fastAlpha = CleanFrostedGlassPolicy.scrimAlpha(
-                darkTheme = darkTheme, selected = selected, hasScene = hasScene, regular = regular, opacity = film,
+                darkTheme = darkTheme, selected = selected, hasScene = drewBackdrop, regular = regular, opacity = film,
               )
               drawRoundRect(fastScrimColor.copy(alpha = fastAlpha), cornerRadius = fastCorner)
               if (floating && fastStroke != null) {

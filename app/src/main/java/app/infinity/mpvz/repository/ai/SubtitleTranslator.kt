@@ -53,9 +53,9 @@ class SubtitleTranslator(
         val workDir = File(appContext.cacheDir, "subtitle_translation").apply { mkdirs() }
         // Media3's MKV extractor reports the container's 1-based track number as the format id,
         // while ffmpeg needs the 0-based subtitle-stream index; resolve the real index with
-        // ffprobe so every extraction stage below maps the requested track correctly.
+        // ffmpeg -i so every extraction stage below maps the requested track correctly.
         val streamIndex = resolveFfSubtitleStreamIndex(
-          appContext.applicationInfo.nativeLibraryDir.let(::File),
+          ffmpeg,
           videoPath,
           trackFfIndex,
         )
@@ -149,26 +149,24 @@ class SubtitleTranslator(
    * file's streams: an exact subtitle-stream match is used as-is; otherwise the closest
    * subtitle stream at or before the requested position is picked.
    */
-  private fun resolveFfSubtitleStreamIndex(nativeDir: File, videoPath: String, requested: Int): Int {
-    val ffprobe = File(nativeDir, "libffprobe_exec.so")
-    if (!ffprobe.isFile || !ffprobe.canExecute() || requested < 0) return requested
+  private fun resolveFfSubtitleStreamIndex(ffmpeg: File, videoPath: String, requested: Int): Int {
+    if (!ffmpeg.isFile || !ffmpeg.canExecute() || requested < 0) return requested
     return runCatching {
       val process = ProcessBuilder(
         listOf(
-          ffprobe.absolutePath,
-          "-v", "error",
-          "-show_entries", "stream=index,codec_type",
-          "-of", "csv=p=0",
+          ffmpeg.absolutePath,
+          "-hide_banner",
+          "-i",
           videoPath,
         ),
       ).redirectErrorStream(true).start()
-      val lines = process.inputStream.readBytes().decodeToString().lineSequence()
-        .filter { it.isNotBlank() }.toList()
-      if (process.waitFor() != 0) return requested
-      val subtitleIndices = lines.mapNotNull { line ->
-        val parts = line.split(",")
-        if (parts.size >= 2 && parts[1] == "subtitle") parts[0].toIntOrNull() else null
-      }
+      val output = process.inputStream.readBytes().decodeToString()
+      process.waitFor()
+      val streamRegex = Regex("""Stream\s+#0:(\d+)[^:]*:\s+Subtitle:""")
+      val subtitleIndices = output.lineSequence()
+        .mapNotNull { line -> streamRegex.find(line)?.groupValues?.get(1)?.toIntOrNull() }
+        .toList()
+      if (subtitleIndices.isEmpty()) return requested
       when {
         requested in subtitleIndices -> requested
         // MKV track number: the matching ffmpeg index sits at or before it.

@@ -95,6 +95,7 @@ object MediaUtils {
           putExtra("playlist_index", selectedIndex)
           putExtra("launch_source", launchSource)
           putExtra("is_audio", selected.isAudio)
+          if (selected.isAudio) putExtra(PlayerActivity.EXTRA_START_MINIMIZED, true)
           putExtra("title", selected.displayName)
           putExtra("local_media_path", selected.path)
           putExtra(PlayerActivity.EXTRA_VIDEO_WIDTH, selected.width)
@@ -133,10 +134,18 @@ object MediaUtils {
   }
 
   private fun startActivityOnMain(context: Context, intent: Intent) {
+    val launch = {
+      if (intent.getBooleanExtra(PlayerActivity.EXTRA_START_MINIMIZED, false)) {
+        val options = android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+        context.startActivity(intent, options)
+      } else {
+        context.startActivity(intent)
+      }
+    }
     if (Looper.myLooper() == Looper.getMainLooper()) {
-      context.startActivity(intent)
+      launch()
     } else {
-      Handler(Looper.getMainLooper()).post { context.startActivity(intent) }
+      Handler(Looper.getMainLooper()).post(launch)
     }
   }
 
@@ -241,6 +250,7 @@ object MediaUtils {
           intent.putExtra("internal_launch", true) // Enables subtitle autoload
           localPath?.let { intent.putExtra("local_media_path", it) }
           intent.putExtra("is_audio", source.isAudio)
+          if (source.isAudio) intent.putExtra(PlayerActivity.EXTRA_START_MINIMIZED, true)
           intent.putExtra(PlayerActivity.EXTRA_VIDEO_WIDTH, source.width)
           intent.putExtra(PlayerActivity.EXTRA_VIDEO_HEIGHT, source.height)
           intent.putExtra(
@@ -449,6 +459,7 @@ object MediaUtils {
     if (isAudio) {
       intent.putExtra("is_audio", true)
       intent.putExtra("media_library_audio", true)
+      intent.putExtra(PlayerActivity.EXTRA_START_MINIMIZED, true)
     }
     videoWidth?.takeIf { it > 0 }?.let { intent.putExtra(PlayerActivity.EXTRA_VIDEO_WIDTH, it) }
     videoHeight?.takeIf { it > 0 }?.let { intent.putExtra(PlayerActivity.EXTRA_VIDEO_HEIGHT, it) }

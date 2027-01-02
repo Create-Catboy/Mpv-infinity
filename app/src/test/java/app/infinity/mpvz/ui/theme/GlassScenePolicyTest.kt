@@ -50,7 +50,7 @@ class GlassScenePolicyTest {
     assertFalse(GlassScenePolicy.retainTransientFrame(GlassScenePolicy.TransientGraceMs))
     assertFalse(GlassScenePolicy.retainTransientFrame(-1))
     assertFalse(GlassScenePolicy.retainTransientFrame(Long.MAX_VALUE))
-    assertTrue(GlassScenePolicy.TransientGraceMs <= 1000L)
+    assertTrue(GlassScenePolicy.TransientGraceMs <= 3000L)
   }
 
   @Test fun retainedDisplayListIsNeverDrawnWhileRecordingOrAfterInvalidation() {

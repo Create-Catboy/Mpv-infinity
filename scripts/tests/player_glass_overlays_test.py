@@ -110,10 +110,10 @@ class PlayerGlassOverlayContracts(unittest.TestCase):
         self.assertIn("settingsGlassContainerColor(MaterialTheme.colorScheme.primaryContainer)", chip)
         self.assertIn("Modifier.clickable(onClick = onClick)", chip)
         properties = self.source("ui/player/controls/components/sheets/AudioPropertiesSheet.kt")
-        self.assertIn("modifier = Modifier.settingsGlassSurface(cornerRadius = 8.dp)", properties)
+        self.assertIn("surfaceColor = sheetBackdropColor", properties)
         rows = properties.split("properties.forEachIndexed", 1)[1]
-        self.assertIn(".settingsGlassSurface(cornerRadius = 12.dp)", rows)
-        self.assertIn(".background(settingsGlassContainerColor(", rows)
+        self.assertIn(".background(cardFill)", rows)
+        self.assertIn(".border(0.75.dp, cardBorder", rows)
 
     def test_audio_popup_siblings_share_the_actual_extracted_palette_provider(self):
         controls = self.source("ui/player/controls/PlayerControls.kt")

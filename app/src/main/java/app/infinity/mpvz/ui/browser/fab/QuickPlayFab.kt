@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -69,8 +72,26 @@ fun QuickPlayMenuVisibilityEffect(available: Boolean, onClose: () -> Unit) {
 
 /** Shared surface used by both the standalone and menu Quick Play FABs. */
 @Composable
-fun Modifier.quickPlayFabSurface(): Modifier =
-  settingsGlassSurface(cornerRadius = 20.dp)
+fun Modifier.quickPlayFabSurface(): Modifier {
+  val appearance = koinInject<AppearancePreferences>()
+  val glass by appearance.liquidGlassSurfaces.collectAsState()
+  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+  val shape = RoundedCornerShape(20.dp)
+  return if (glass) {
+    val rimBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = if (isDark) 0.36f else 0.78f),
+        if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.10f),
+      ),
+    )
+    this
+      .shadow(if (isDark) 6.dp else 4.dp, shape, clip = false)
+      .settingsGlassSurface(cornerRadius = 20.dp, independent = true)
+      .border(0.85.dp, rimBrush, shape)
+  } else {
+    settingsGlassSurface(cornerRadius = 20.dp)
+  }
+}
 
 /** Resolve composition locals now; the FAB invokes its progress callback outside composition. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -79,7 +100,11 @@ fun quickPlayFabContainerColor(): (Float) -> Color {
   val appearance = koinInject<AppearancePreferences>()
   val glass by appearance.liquidGlassSurfaces.collectAsState()
   val original = ToggleFloatingActionButtonDefaults.containerColor()
-  return if (glass) { _: Float -> Color.Transparent } else original
+  return if (glass) {
+    { _: Float -> Color.Transparent }
+  } else {
+    original
+  }
 }
 
 /** Contrasting icon color for glass Toggle FABs (black in light mode, white in dark mode). */

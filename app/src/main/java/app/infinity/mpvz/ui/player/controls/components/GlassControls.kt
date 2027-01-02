@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -690,27 +691,45 @@ private fun CrystalLensSwitch(
 ) {
   val scheme = MaterialTheme.colorScheme
   val dark = scheme.surface.luminance() < 0.5f
-  val accent = CleanFrostedGlassPolicy.vibrantAccent(scheme.primary, dark)
+  val isMonochrome = isAchromaticAccent(scheme.primary)
+  val accent = if (isMonochrome) {
+    if (dark) Color(0xFF9CA3AF) else Color(0xFF27272A)
+  } else {
+    CleanFrostedGlassPolicy.vibrantAccent(scheme.primary, dark)
+  }
   val haptics = LocalHapticFeedback.current
   val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
   val latestChecked by rememberUpdatedState(checked)
   val latestOnCheckedChange by rememberUpdatedState(onCheckedChange)
 
+  val scope = rememberCoroutineScope()
   var isPressed by remember { mutableStateOf(false) }
   var isDragging by remember { mutableStateOf(false) }
   var dragProgress by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+  val progressAnim = remember { Animatable(if (checked) 1f else 0f) }
+  var pendingChecked by remember { mutableStateOf<Boolean?>(null) }
+  var pendingToken by remember { mutableStateOf(0) }
 
   val posSpec = if (reducedMotion) {
     snap<Float>()
   } else {
     spring<Float>(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)
   }
-  val animatedProgress by animateFloatAsState(
-    targetValue = if (checked) 1f else 0f,
-    animationSpec = posSpec,
-    label = "crystalSwitchPos",
-  )
-  val displayProgress = if (isDragging) dragProgress else animatedProgress
+  LaunchedEffect(checked) {
+    pendingChecked = null
+    if (!isDragging) {
+      progressAnim.animateTo(if (checked) 1f else 0f, posSpec)
+    }
+  }
+  LaunchedEffect(pendingToken) {
+    val expected = pendingChecked ?: return@LaunchedEffect
+    kotlinx.coroutines.delay(250L)
+    if (!isDragging && pendingChecked == expected && latestChecked != expected) {
+      pendingChecked = null
+      progressAnim.animateTo(if (latestChecked) 1f else 0f, posSpec)
+    }
+  }
+  val displayProgress = if (isDragging) dragProgress else progressAnim.value
 
   val morphSpec = if (reducedMotion) {
     snap<Float>()
@@ -765,7 +784,7 @@ private fun CrystalLensSwitch(
           var totalDx = 0f
           var totalDy = 0f
           var dragging = false
-          val startProgress = if (latestChecked) 1f else 0f
+          val startProgress = progressAnim.value
           var currentProgress = startProgress
           var lastHalf = startProgress >= 0.5f
           var lastX = down.position.x
@@ -831,6 +850,11 @@ private fun CrystalLensSwitch(
             }
           } finally {
             isPressed = false
+            if (dragging) {
+              scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                progressAnim.snapTo(currentProgress)
+              }
+            }
             isDragging = false
           }
 
@@ -843,8 +867,22 @@ private fun CrystalLensSwitch(
             } else {
               !latestChecked
             }
+            val targetProgress = if (next) 1f else 0f
             if (next != latestChecked) {
+              pendingChecked = next
+              pendingToken += 1
+              scope.launch {
+                progressAnim.animateTo(targetProgress, posSpec)
+              }
               latestOnCheckedChange?.invoke(next)
+            } else if (dragging) {
+              scope.launch {
+                progressAnim.animateTo(targetProgress, posSpec)
+              }
+            }
+          } else if (dragging) {
+            scope.launch {
+              progressAnim.animateTo(if (latestChecked) 1f else 0f, posSpec)
             }
           }
         }
@@ -858,7 +896,7 @@ private fun CrystalLensSwitch(
         .offset { IntOffset(with(density) { thumbOffsetDp.dp.toPx() }.roundToInt(), 0) }
         .size(width = thumbWidthDp.dp, height = thumbHeightDp.dp)
         .graphicsLayer { scaleY = scaleYPop }
-        .crystalLensThumb(lensMorph = lensMorph, enabled = enabled),
+        .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, monochrome = isMonochrome),
       contentAlignment = Alignment.Center,
     ) {
       thumbContent?.invoke()
@@ -937,7 +975,12 @@ private fun CrystalLensSlider(
   valueTooltip: ((Float) -> String)?,
 ) {
   val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val vibrantAccent = CleanFrostedGlassPolicy.vibrantAccent(accent, dark)
+  val isMonochrome = isAchromaticAccent(accent)
+  val vibrantAccent = if (isMonochrome) {
+    if (dark) Color(0xFF9CA3AF) else Color(0xFF27272A)
+  } else {
+    CleanFrostedGlassPolicy.vibrantAccent(accent, dark)
+  }
   val activeLens = pressed || touched
   val morphSpec = if (reducedMotion) snap<Float>() else spring<Float>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
   val lensMorph by animateFloatAsState(if (activeLens) 1f else 0f, morphSpec, label = "crystalSliderLens")
@@ -998,7 +1041,7 @@ private fun CrystalLensSlider(
         Box(
           modifier = Modifier
             .size(width = widthDp.dp, height = 20.dp)
-            .crystalLensThumb(lensMorph = lensMorph, enabled = enabled),
+            .crystalLensThumb(lensMorph = lensMorph, enabled = enabled, monochrome = isMonochrome),
         )
       }
     },
@@ -1038,14 +1081,25 @@ private fun Modifier.crystalSliderTrack(
   }
 }
 
-private fun Modifier.crystalLensThumb(lensMorph: Float, enabled: Boolean): Modifier = drawWithCache {
+private fun isAchromaticAccent(color: Color): Boolean =
+  (maxOf(color.red, color.green, color.blue) - minOf(color.red, color.green, color.blue)) < 0.08f
+
+private fun Modifier.crystalLensThumb(
+  lensMorph: Float,
+  enabled: Boolean,
+  monochrome: Boolean = false,
+): Modifier = drawWithCache {
   val shadowTopLeft = Offset(0f, 1.5.dp.toPx())
   val borderStroke = Stroke((0.9f + 0.45f * lensMorph).dp.toPx())
   val radius = size.height / 2f
   val corner = CornerRadius(radius, radius)
   val shadowColor = Color.Black.copy(alpha = if (enabled) (0.22f - 0.08f * lensMorph) else 0.10f)
   val fillAlpha = (if (enabled) 0.98f else 0.55f) * (1f - 0.66f * lensMorph)
-  val fillColor = Color.White.copy(alpha = fillAlpha)
+  val fillColor = if (monochrome) {
+    lerp(Color(0xFFFAFAFA), Color(0xFFE4E4E7), lensMorph).copy(alpha = if (enabled) 0.98f else 0.58f)
+  } else {
+    Color.White.copy(alpha = fillAlpha)
+  }
   val lensSheen = if (lensMorph > 0.01f) {
     Brush.verticalGradient(
       listOf(
@@ -1057,15 +1111,24 @@ private fun Modifier.crystalLensThumb(lensMorph: Float, enabled: Boolean): Modif
   } else {
     null
   }
-  val borderBrush = Brush.verticalGradient(
-    listOf(
-      Color.White.copy(alpha = 0.92f),
-      Color.White.copy(alpha = 0.35f + 0.35f * lensMorph),
-    ),
-  )
+  val borderBrush = if (monochrome) {
+    Brush.verticalGradient(
+      listOf(
+        Color(0xFF18181B).copy(alpha = 0.38f),
+        Color(0xFF18181B).copy(alpha = 0.22f + 0.14f * lensMorph),
+      ),
+    )
+  } else {
+    Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = 0.92f),
+        Color.White.copy(alpha = 0.35f + 0.35f * lensMorph),
+      ),
+    )
+  }
   onDrawBehind {
     drawRoundRect(color = shadowColor, topLeft = shadowTopLeft, size = size, cornerRadius = corner)
-    // Solid glossy white at rest; smoothly morphs into a clear crystal magnifying lens when pressed.
+    // Glossy at rest; smoothly morphs into a clear crystal lens when pressed.
     drawRoundRect(color = fillColor, cornerRadius = corner)
     if (lensSheen != null) {
       drawRoundRect(brush = lensSheen, cornerRadius = corner)

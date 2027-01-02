@@ -70,14 +70,7 @@ private fun rememberSeekbarStyle(): SeekbarStyle {
   return style
 }
 
-private fun levelPillWidth(style: SeekbarStyle): Dp =
-  when (style) {
-    SeekbarStyle.Slim -> 40.dp
-    SeekbarStyle.Normal -> 44.dp
-    SeekbarStyle.Standard -> 52.dp
-    SeekbarStyle.Thick -> 64.dp
-    SeekbarStyle.Wavy -> 52.dp
-  }
+private fun levelPillWidth(@Suppress("UNUSED_PARAMETER") style: SeekbarStyle): Dp = 40.dp
 
 @Composable
 private fun LevelPill(

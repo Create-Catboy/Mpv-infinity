@@ -2368,6 +2368,8 @@ class PlayerViewModel(
   private val _hdrScreenMode = MutableStateFlow(initialHdrScreenMode())
   private var _lastAppliedHdrMode: HdrScreenMode? = null
   private var _lastSourceIsHdr: Boolean? = null
+  private var _brightnessBeforeHdr: Float? = null
+  private var _wasSystemBrightnessBeforeHdr: Boolean = false
   val hdrScreenMode: StateFlow<HdrScreenMode> = _hdrScreenMode.asStateFlow()
 
   private val _isGpuNextEnabled = MutableStateFlow(decoderPreferences.gpuNext.get())
@@ -2601,16 +2603,14 @@ class PlayerViewModel(
     }
     }
 
-    // Re-run HDR screen output when the source transfer curve arrives late. OFF mode depends on
-    // whether the source is HDR (to keep mpv's automatic HDR negotiation), but the load refresh
-    // may run before video-params/gamma is populated. Re-apply when the HDR-ness actually changes.
+    // Re-run HDR screen output when the source transfer curve arrives late or resets to SDR.
     viewModelScope.launch {
       runCatching {
         PlaybackSession.propString["video-params/gamma"].collect { gamma ->
           val currentMode = _hdrScreenMode.value
           if (currentMode != HdrScreenMode.OFF && currentMode != HdrScreenMode.LINEAR) return@collect
           if (gamma.isNullOrBlank()) return@collect
-          val sourceIsHdr = gamma.lowercase() in setOf("pq", "hlg", "st2084", "smpte2084")
+          val sourceIsHdr = isHdrTransferGamma(gamma)
           if (sourceIsHdr == _lastSourceIsHdr) return@collect
           _lastSourceIsHdr = sourceIsHdr
           applyHdrScreenOutput(currentMode)
@@ -8520,6 +8520,9 @@ class PlayerViewModel(
     return pipelineReady
   }
 
+  private fun isHdrTransferGamma(gamma: String?): Boolean =
+    gamma?.lowercase() in setOf("pq", "hlg", "st2084", "smpte2084")
+
   private fun applyHdrScreenOutput(mode: HdrScreenMode) {
     if (MpvConfigOverridePolicy.ownsAny(MpvConfigControlledFeatures.HDR_OUTPUT)) {
       _isHdrScreenOutputPipelineReady.value = false
@@ -8529,8 +8532,7 @@ class PlayerViewModel(
     val pipelineReady = refreshHdrScreenOutputPipelineState()
     val sourceIsHdr =
       runCatching {
-        PlaybackSession.getPropertyString("video-params/gamma")?.lowercase() in
-          setOf("pq", "hlg", "st2084", "smpte2084")
+        isHdrTransferGamma(PlaybackSession.getPropertyString("video-params/gamma"))
       }.getOrDefault(false)
     _lastSourceIsHdr = sourceIsHdr
     runCatching {
@@ -8541,29 +8543,13 @@ class PlayerViewModel(
     }.onFailure { e ->
       Log.e(TAG, "Error applying HDR screen output: mode=$mode, pipelineReady=$pipelineReady", e)
     }
-    // HDR uses an absolute luminance curve (PQ/HLG/BT.2020), so the panel must run at full
-    // brightness to preserve the mastered nits. SDR restores the user/system brightness.
-    // Only touch brightness on an actual mode transition; ordinary refreshes (file load,
-    // Anime4K) must not overwrite the brightness the user/activity already applied.
-    val modeChanged = _lastAppliedHdrMode != mode
     _lastAppliedHdrMode = mode
-    if (modeChanged) {
-      runCatching {
-        if (mode != HdrScreenMode.OFF) {
-          currentBrightness.value = 1f
-          hostOrNull?.hostWindow?.let { window ->
-            window.attributes = window.attributes.apply { screenBrightness = 1f }
-          }
-        } else {
-          resetBrightnessToSystem()
-        }
-      }
-    }
   }
 
   /** Re-applies the current HDR mode to a newly loaded video. */
   fun refreshHdrScreenOutputForCurrentVideo() {
     synchronized(hdrModeLock) {
+      _lastSourceIsHdr = null
       val resolvedMode = resolveHdrModeForEffectiveRenderer(requestedHdrScreenMode())
       _hdrScreenMode.value = resolvedMode
       applyHdrScreenOutput(resolvedMode)
