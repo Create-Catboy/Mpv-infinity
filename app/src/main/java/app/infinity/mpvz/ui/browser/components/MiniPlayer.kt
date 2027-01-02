@@ -1434,7 +1434,7 @@ private fun MiniPlayerGlassWavySeekbar(
                   cornerRadius = corner,
                 )
               }
-              val thumbR = 4.5.dp.toPx()
+              val thumbR = 5.5.dp.toPx()
               val thumbX = filledW.coerceIn(thumbR, (size.width - thumbR).coerceAtLeast(thumbR))
               drawNormalSeekbarMorphKnob(
                 center = androidx.compose.ui.geometry.Offset(thumbX, centerY),

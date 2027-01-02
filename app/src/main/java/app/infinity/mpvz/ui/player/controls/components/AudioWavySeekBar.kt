@@ -249,7 +249,7 @@ fun SeekbarWavyVisualizerOverlay(
     val thumbOffsetPx = when (seekbarStyle) {
       SeekbarStyle.Thick -> if (isScrubbing) 5.dp.toPx() else 7.dp.toPx()
       SeekbarStyle.Standard -> if (isScrubbing) 5.dp.toPx() else 7.5.dp.toPx()
-      SeekbarStyle.Normal -> if (isScrubbing) 9.dp.toPx() else 6.5.dp.toPx()
+      SeekbarStyle.Normal -> if (isScrubbing) 10.dp.toPx() else 8.dp.toPx()
       SeekbarStyle.Slim -> halfThickness
       SeekbarStyle.Wavy -> 4.dp.toPx()
     }
