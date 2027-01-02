@@ -2892,6 +2892,34 @@ fun SeekbarStylePreview(
             )
           }
         }
+        SeekbarStyle.Liquid -> {
+          val trackHeight = if (isScrubbing) 7.5.dp.toPx() else 6.dp.toPx()
+          val unplayedColor = primaryColor.copy(alpha = 0.24f)
+          drawRoundRect(
+            color = unplayedColor,
+            topLeft = Offset(0f, centerY - trackHeight / 2f),
+            size = Size(size.width, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f),
+          )
+          drawRoundRect(
+            color = primaryColor,
+            topLeft = Offset(0f, centerY - trackHeight / 2f),
+            size = Size(playedPx, trackHeight),
+            cornerRadius = CornerRadius(trackHeight / 2f),
+          )
+          drawLiquidPillSeekbarKnob(
+            center = Offset(playedPx, centerY),
+            baseWidth = 30.dp.toPx(),
+            baseHeight = 18.dp.toPx(),
+            morph = knobMorph,
+            trackHeight = trackHeight,
+            playedPx = playedPx,
+            totalWidth = size.width,
+            accentColor = primaryColor,
+            unplayedTrackColor = unplayedColor,
+            pillPath = morphPath,
+          )
+        }
         SeekbarStyle.Wavy -> {
           // Handled in parent branch
         }

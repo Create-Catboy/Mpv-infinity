@@ -119,6 +119,7 @@ import app.infinity.mpvz.preferences.AppearancePreferences
 import androidx.compose.ui.graphics.drawscope.clipPath
 import app.infinity.mpvz.ui.player.controls.components.drawGlassSeekbarCircleKnob
 import app.infinity.mpvz.ui.player.controls.components.drawGlassSeekbarPillKnob
+import app.infinity.mpvz.ui.player.controls.components.drawLiquidPillSeekbarKnob
 import app.infinity.mpvz.ui.player.controls.components.drawNormalSeekbarMorphKnob
 import app.infinity.mpvz.ui.player.controls.components.drawSlimGlassFunnelTip
 import app.infinity.mpvz.ui.player.controls.components.drawStandardSeekbarMorphKnob
@@ -1690,7 +1691,7 @@ private fun MiniPlayerGlassWavySeekbar(
                   cornerRadius = corner,
                 )
               }
-              app.infinity.mpvz.ui.player.controls.components.drawLiquidPillSeekbarKnob(
+              drawLiquidPillSeekbarKnob(
                 center = androidx.compose.ui.geometry.Offset(filledW, centerY),
                 baseWidth = 22.dp.toPx(),
                 baseHeight = 13.dp.toPx(),
