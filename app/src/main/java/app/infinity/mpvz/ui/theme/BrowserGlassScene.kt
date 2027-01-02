@@ -734,8 +734,13 @@ fun BrowserGlassSurface(
             val lightVeilAlpha = if (selected) 0.76f else 0.62f
             drawRoundRect(lightVeil.copy(alpha = lightVeilAlpha), cornerRadius = CornerRadius(radius))
           }
+          val topSheen = if (!darkTheme) {
+            Color.White.copy(alpha = if (selected) 0.34f else 0.22f)
+          } else {
+            Color.White.copy(alpha = if (selected) 0.16f + glow * 0.24f else 0.06f + glow * 0.10f)
+          }
           drawRoundRect(Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = if (!darkTheme) (if (selected) 0.34f else 0.22f) else if (selected) 0.16f + glow * 0.24f else 0.06f + glow * 0.10f),
+            topSheen,
             Color.Transparent,
             if (!darkTheme) Color.Transparent else Color.Black.copy(alpha = if (selected) 0.10f else 0.08f),
           )), cornerRadius = CornerRadius(radius))
