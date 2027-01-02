@@ -943,8 +943,9 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarCi
 ) {
   val a = alpha.coerceIn(0f, 1f)
   if (radius <= 0.5f || a <= 0.01f) return
-  val lightGlass = accentColor != Color.Unspecified && accentColor.luminance() < 0.35f
-  val shadowOffset = 1.dp.toPx()
+  val ambient = if (accentColor == Color.Unspecified) Color(0xFF8A94A6) else accentColor
+  val lightGlass = ambient.luminance() < 0.35f
+  val shadowOffset = 1.1.dp.toPx()
   drawCircle(
     color = Color.Black.copy(alpha = (if (lightGlass) 0.14f else 0.24f) * a),
     radius = radius,
@@ -953,31 +954,16 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarCi
   val topY = center.y - radius
   val bottomY = center.y + radius
   val fillColors =
-    if (lightGlass) {
-      listOf(
-        Color.White.copy(alpha = 0.98f * a),
-        lerp(Color.White, accentColor, 0.10f).copy(alpha = 0.88f * a),
-        Color.White.copy(alpha = 0.95f * a),
-      )
-    } else {
-      listOf(
-        Color.White.copy(alpha = 0.96f * a),
-        Color.White.copy(alpha = 0.72f * a),
-        Color.White.copy(alpha = 0.88f * a),
-      )
-    }
+    listOf(
+      ambient.copy(alpha = (if (lightGlass) 0.28f else 0.34f) * a),
+      ambient.copy(alpha = (if (lightGlass) 0.12f else 0.16f) * a),
+      lerp(ambient, Color.Black, 0.26f).copy(alpha = (if (lightGlass) 0.30f else 0.36f) * a),
+    )
   val rimColors =
-    if (lightGlass) {
-      listOf(
-        accentColor.copy(alpha = 0.48f * a),
-        accentColor.copy(alpha = 0.82f * a),
-      )
-    } else {
-      listOf(
-        Color.White.copy(alpha = 0.95f * a),
-        Color.White.copy(alpha = 0.42f * a),
-      )
-    }
+    listOf(
+      ambient.copy(alpha = (if (lightGlass) 0.56f else 0.72f) * a),
+      lerp(ambient, Color.Black, 0.22f).copy(alpha = (if (lightGlass) 0.74f else 0.52f) * a),
+    )
   drawCircle(
     brush = Brush.verticalGradient(colors = fillColors, startY = topY, endY = bottomY),
     radius = radius,
@@ -999,9 +985,10 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarPi
 ) {
   val a = alpha.coerceIn(0f, 1f)
   if (size.width <= 0.5f || size.height <= 0.5f || a <= 0.01f) return
-  val lightGlass = accentColor != Color.Unspecified && accentColor.luminance() < 0.35f
+  val ambient = if (accentColor == Color.Unspecified) Color(0xFF8A94A6) else accentColor
+  val lightGlass = ambient.luminance() < 0.35f
   val corner = CornerRadius(minOf(size.width, size.height) / 2f)
-  val shadowOffset = 1.dp.toPx()
+  val shadowOffset = 1.1.dp.toPx()
   drawRoundRect(
     color = Color.Black.copy(alpha = (if (lightGlass) 0.14f else 0.24f) * a),
     topLeft = Offset(topLeft.x, topLeft.y + shadowOffset),
@@ -1011,31 +998,16 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarPi
   val topY = topLeft.y
   val bottomY = topLeft.y + size.height
   val fillColors =
-    if (lightGlass) {
-      listOf(
-        Color.White.copy(alpha = 0.98f * a),
-        lerp(Color.White, accentColor, 0.10f).copy(alpha = 0.88f * a),
-        Color.White.copy(alpha = 0.95f * a),
-      )
-    } else {
-      listOf(
-        Color.White.copy(alpha = 0.96f * a),
-        Color.White.copy(alpha = 0.72f * a),
-        Color.White.copy(alpha = 0.88f * a),
-      )
-    }
+    listOf(
+      ambient.copy(alpha = (if (lightGlass) 0.28f else 0.34f) * a),
+      ambient.copy(alpha = (if (lightGlass) 0.12f else 0.16f) * a),
+      lerp(ambient, Color.Black, 0.26f).copy(alpha = (if (lightGlass) 0.30f else 0.36f) * a),
+    )
   val rimColors =
-    if (lightGlass) {
-      listOf(
-        accentColor.copy(alpha = 0.48f * a),
-        accentColor.copy(alpha = 0.82f * a),
-      )
-    } else {
-      listOf(
-        Color.White.copy(alpha = 0.95f * a),
-        Color.White.copy(alpha = 0.42f * a),
-      )
-    }
+    listOf(
+      ambient.copy(alpha = (if (lightGlass) 0.56f else 0.72f) * a),
+      lerp(ambient, Color.Black, 0.22f).copy(alpha = (if (lightGlass) 0.74f else 0.52f) * a),
+    )
   drawRoundRect(
     brush = Brush.verticalGradient(colors = fillColors, startY = topY, endY = bottomY),
     topLeft = topLeft,
@@ -1047,7 +1019,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGlassSeekbarPi
     topLeft = topLeft,
     size = size,
     cornerRadius = corner,
-    style = Stroke(width = 0.9.dp.toPx()),
+    style = Stroke(width = 0.95.dp.toPx()),
   )
 }
 
@@ -1064,22 +1036,17 @@ private fun seekbarLiquidGlassBodyColors(
   lightGlass: Boolean,
   baseColor: Color,
   accentColor: Color,
-): List<Color> =
-  if (lightGlass) {
-    listOf(
-      lerp(Color.White, accentColor, 0.06f).copy(alpha = lerpF(0.96f, 0.62f, m) * a),
-      lerp(Color.White, accentColor, 0.22f).copy(alpha = lerpF(0.88f, 0.38f, m) * a),
-      lerp(Color.White, accentColor, 0.38f).copy(alpha = lerpF(0.84f, 0.34f, m) * a),
-      lerp(Color.White, accentColor, 0.14f).copy(alpha = lerpF(0.92f, 0.52f, m) * a),
-    )
-  } else {
-    listOf(
-      baseColor.copy(alpha = lerpF(if (glassEnabled) 0.94f else 1f, 0.48f, m) * a),
-      lerp(baseColor, accentColor, 0.22f).copy(alpha = lerpF(if (glassEnabled) 0.82f else 1f, 0.28f, m) * a),
-      lerp(Color.Black, accentColor, 0.44f).copy(alpha = lerpF(if (glassEnabled) 0.76f else 1f, 0.32f, m) * a),
-      lerp(baseColor, accentColor, 0.18f).copy(alpha = lerpF(if (glassEnabled) 0.88f else 1f, 0.42f, m) * a),
-    )
-  }
+): List<Color> {
+  val restAlpha = if (glassEnabled) 0.72f else 1f
+  val midRestAlpha = if (glassEnabled) 0.54f else 1f
+  val deepRestAlpha = if (glassEnabled) 0.68f else 1f
+  return listOf(
+    accentColor.copy(alpha = lerpF(restAlpha, if (lightGlass) 0.24f else 0.28f, m) * a),
+    accentColor.copy(alpha = lerpF(midRestAlpha, 0.08f, m) * a),
+    lerp(accentColor, Color.Black, 0.24f).copy(alpha = lerpF(midRestAlpha, if (lightGlass) 0.16f else 0.22f, m) * a),
+    lerp(accentColor, Color.Black, 0.30f).copy(alpha = lerpF(deepRestAlpha, if (lightGlass) 0.28f else 0.34f, m) * a),
+  )
+}
 
 private fun seekbarLiquidGlassRimColors(
   m: Float,
@@ -1088,19 +1055,11 @@ private fun seekbarLiquidGlassRimColors(
   baseColor: Color,
   accentColor: Color,
 ): List<Color> =
-  if (lightGlass) {
-    listOf(
-      accentColor.copy(alpha = lerpF(0.48f, 0.62f, m) * a),
-      accentColor.copy(alpha = lerpF(0.68f, 0.80f, m) * a),
-      accentColor.copy(alpha = lerpF(0.84f, 0.92f, m) * a),
-    )
-  } else {
-    listOf(
-      Color.White.copy(alpha = lerpF(0.92f, 0.94f, m) * a),
-      baseColor.copy(alpha = lerpF(0.64f, 0.54f, m) * a),
-      lerp(baseColor, accentColor, 0.32f).copy(alpha = lerpF(0.50f, 0.62f, m) * a),
-    )
-  }
+  listOf(
+    accentColor.copy(alpha = lerpF(if (lightGlass) 0.56f else 0.68f, if (lightGlass) 0.66f else 0.76f, m) * a),
+    accentColor.copy(alpha = lerpF(0.34f, 0.42f, m) * a),
+    lerp(accentColor, Color.Black, if (lightGlass) 0.24f else 0.16f).copy(alpha = lerpF(0.66f, 0.74f, m) * a),
+  )
 
 internal fun DrawScope.drawLiquidPillSeekbarKnob(
   center: Offset,
@@ -1136,9 +1095,9 @@ internal fun DrawScope.drawLiquidPillSeekbarKnob(
   val corner = CornerRadius(halfH, halfH)
   val lightGlass = accentColor.luminance() < 0.35f
 
-  // Soft dual-layer drop shadow underneath the floating glass capsule
+  // Soft dual-layer floating drop shadow underneath the clear ambient glass capsule
   drawRoundRect(
-    color = Color.Black.copy(alpha = lerpF(if (lightGlass) 0.11f else 0.18f, if (lightGlass) 0.16f else 0.26f, m) * a),
+    color = Color.Black.copy(alpha = lerpF(if (lightGlass) 0.10f else 0.18f, if (lightGlass) 0.16f else 0.26f, m) * a),
     topLeft = Offset(left - 1.dp.toPx(), top + lerpF(2.4f, 3.4f, m).dp.toPx()),
     size = Size(w + 2.dp.toPx(), h),
     cornerRadius = corner,
@@ -1162,21 +1121,13 @@ internal fun DrawScope.drawLiquidPillSeekbarKnob(
   )
 
   clipPath(pillPath) {
-    // Subtle translucent optical base
-    drawRoundRect(
-      color = Color.White.copy(alpha = (if (lightGlass) 0.26f else 0.12f) * a),
-      topLeft = Offset(left, top),
-      size = pillSize,
-      cornerRadius = corner,
-    )
-
-    // Refracted & slightly magnified track visible inside the clear glass lens
-    val refractedH = (trackHeight * lerpF(1.26f, 1.38f, m)).coerceAtMost(h * 0.62f)
+    // Refracted & slightly magnified track visible cleanly inside the ambient glass lens
+    val refractedH = (trackHeight * lerpF(1.28f, 1.40f, m)).coerceAtMost(h * 0.62f)
     val refractedR = refractedH / 2f
     val refractedTop = center.y - refractedR
     val ext = 2.dp.toPx()
     drawRoundRect(
-      color = unplayedTrackColor.copy(alpha = (unplayedTrackColor.alpha * 1.15f).coerceIn(0.18f, 0.55f) * a),
+      color = unplayedTrackColor.copy(alpha = (unplayedTrackColor.alpha * 1.15f).coerceIn(0.18f, 0.50f) * a),
       topLeft = Offset(left - ext, refractedTop),
       size = Size(w + ext * 2f, refractedH),
       cornerRadius = CornerRadius(refractedR),
@@ -1184,83 +1135,54 @@ internal fun DrawScope.drawLiquidPillSeekbarKnob(
     val refractedPlayedEnd = playedPx.coerceIn(left, right + ext)
     if (refractedPlayedEnd > left - ext) {
       drawRoundRect(
-        color = lerp(accentColor, Color.White, if (lightGlass) 0.12f else 0.20f).copy(alpha = 0.84f * a),
+        color = accentColor.copy(alpha = 0.84f * a),
         topLeft = Offset(left - ext, refractedTop),
         size = Size(refractedPlayedEnd - (left - ext), refractedH),
         cornerRadius = CornerRadius(refractedR),
       )
     }
 
-    // 3D liquid-glass volume gradient (clear center, luminous top dome & bottom caustic)
+    // Glare-free ambient liquid-glass volume (crystal-clear center, ambient Fresnel depth at edges)
     val bodyColors =
-      if (lightGlass) {
-        listOf(
-          Color.White.copy(alpha = 0.68f * a),
-          Color.White.copy(alpha = 0.10f * a),
-          lerp(Color.White, accentColor, 0.16f).copy(alpha = 0.18f * a),
-          Color.White.copy(alpha = 0.50f * a),
-        )
-      } else {
-        listOf(
-          Color.White.copy(alpha = 0.44f * a),
-          Color.White.copy(alpha = 0.08f * a),
-          lerp(Color.White, accentColor, 0.24f).copy(alpha = 0.18f * a),
-          Color.White.copy(alpha = 0.34f * a),
-        )
-      }
+      listOf(
+        accentColor.copy(alpha = (if (lightGlass) 0.20f else 0.24f) * a),
+        accentColor.copy(alpha = 0.05f * a),
+        lerp(accentColor, Color.Black, 0.22f).copy(alpha = (if (lightGlass) 0.14f else 0.22f) * a),
+        lerp(accentColor, Color.Black, 0.30f).copy(alpha = (if (lightGlass) 0.24f else 0.32f) * a),
+      )
     drawRect(
       brush = Brush.verticalGradient(colors = bodyColors, startY = top, endY = bottom),
       topLeft = Offset(left, top),
       size = pillSize,
     )
 
-    // Curved upper specular reflection arc
-    val sheenInsetX = 2.dp.toPx()
-    val sheenInsetY = 1.2.dp.toPx()
-    val sheenH = (h * 0.34f).coerceAtLeast(2.dp.toPx())
-    if (w > sheenInsetX * 2f + 2f) {
-      drawRoundRect(
-        brush =
-          Brush.verticalGradient(
-            colors =
-              listOf(
-                Color.White.copy(alpha = (if (lightGlass) 0.58f else 0.42f) * a),
-                Color.Transparent,
-              ),
-            startY = top + sheenInsetY,
-            endY = top + sheenInsetY + sheenH,
-          ),
-        topLeft = Offset(left + sheenInsetX, top + sheenInsetY),
-        size = Size(w - sheenInsetX * 2f, sheenH),
-        cornerRadius = CornerRadius(sheenH / 2f),
-      )
-    }
-
-    // Subtle inner lower refraction thickness shadow
+    // Inner ambient Fresnel meniscus bevel (physical glass thickness, no white glare)
     drawRoundRect(
-      color = Color.Black.copy(alpha = (if (lightGlass) 0.10f else 0.22f) * a),
-      topLeft = Offset(left, top - 1.dp.toPx()),
-      size = pillSize,
-      cornerRadius = corner,
-      style = Stroke(width = 1.3.dp.toPx()),
+      brush =
+        Brush.verticalGradient(
+          colors =
+            listOf(
+              accentColor.copy(alpha = (if (lightGlass) 0.26f else 0.32f) * a),
+              Color.Transparent,
+              lerp(accentColor, Color.Black, 0.32f).copy(alpha = (if (lightGlass) 0.22f else 0.30f) * a),
+            ),
+          startY = top,
+          endY = bottom,
+        ),
+      topLeft = Offset(left + 0.75.dp.toPx(), top + 0.75.dp.toPx()),
+      size = Size((w - 1.5.dp.toPx()).coerceAtLeast(1f), (h - 1.5.dp.toPx()).coerceAtLeast(1f)),
+      cornerRadius = CornerRadius((halfH - 0.75.dp.toPx()).coerceAtLeast(1f)),
+      style = Stroke(width = 1.4.dp.toPx()),
     )
   }
 
-  // Crisp continuous outer glass rim
+  // Crisp continuous ambient glass rim
   val rimColors =
-    if (lightGlass) {
-      listOf(
-        lerp(accentColor, Color.White, 0.48f).copy(alpha = 0.72f * a),
-        lerp(accentColor, Color.White, 0.30f).copy(alpha = 0.48f * a),
-        lerp(accentColor, Color.Black, 0.22f).copy(alpha = 0.45f * a),
-      )
-    } else {
-      listOf(
-        Color.White.copy(alpha = 0.90f * a),
-        Color.White.copy(alpha = 0.38f * a),
-        lerp(Color.White, accentColor, 0.35f).copy(alpha = 0.64f * a),
-      )
-    }
+    listOf(
+      accentColor.copy(alpha = (if (lightGlass) 0.58f else 0.74f) * a),
+      accentColor.copy(alpha = 0.32f * a),
+      lerp(accentColor, Color.Black, if (lightGlass) 0.24f else 0.18f).copy(alpha = (if (lightGlass) 0.56f else 0.62f) * a),
+    )
   drawRoundRect(
     brush = Brush.verticalGradient(colors = rimColors, startY = top, endY = bottom),
     topLeft = Offset(left, top),
@@ -1298,7 +1220,7 @@ internal fun DrawScope.drawNormalSeekbarMorphKnob(
   val topY = topLeft.y
   val bottomY = topLeft.y + h
   val lightGlass = glassEnabled && accentColor.luminance() < 0.35f
-  val baseColor = if (glassEnabled && !lightGlass) Color.White else accentColor
+  val baseColor = accentColor
   if (!glassEnabled && m <= 0.005f) {
     drawRoundRect(
       color = accentColor.copy(alpha = a),
@@ -1368,7 +1290,7 @@ internal fun DrawScope.drawStandardSeekbarMorphKnob(
   val topY = topLeft.y
   val bottomY = topLeft.y + h
   val lightGlass = glassEnabled && accentColor.luminance() < 0.35f
-  val baseColor = if (glassEnabled && !lightGlass) Color.White else accentColor
+  val baseColor = accentColor
   val shadowAlpha = lerpF(if (lightGlass) 0.16f else 0.26f, if (lightGlass) 0.24f else 0.38f, m) * a
   if (shadowAlpha > 0.005f) {
     val shadowOffset = lerpF(1.0f, 2.0f, m).dp.toPx()
@@ -1480,7 +1402,7 @@ internal fun DrawScope.drawWavySeekbarMorphKnob(
   val topY = centerY - halfH - halfThick
   val bottomY = centerY + halfH + halfThick
   val lightGlass = glassEnabled && accentColor.luminance() < 0.35f
-  val baseColor = if (glassEnabled && !lightGlass) Color.White else accentColor
+  val baseColor = accentColor
   val fillColors = seekbarLiquidGlassBodyColors(m, a, glassEnabled, lightGlass, baseColor, accentColor)
   val rimColors = seekbarLiquidGlassRimColors(m, a, lightGlass, baseColor, accentColor)
   drawPath(
@@ -1546,7 +1468,7 @@ internal fun DrawScope.drawThickSeekbarMorphKnob(
   path.close()
 
   val lightGlass = glassEnabled && accentColor.luminance() < 0.35f
-  val baseColor = if (glassEnabled && !lightGlass) Color.White else accentColor
+  val baseColor = accentColor
   val fillColors = seekbarLiquidGlassBodyColors(m, a, glassEnabled, lightGlass, baseColor, accentColor)
   val rimColors = seekbarLiquidGlassRimColors(m, a, lightGlass, baseColor, accentColor)
   val fillBrush =
@@ -1637,7 +1559,7 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
       ),
   )
 
-  // White frosted fade transitions into clear translucent liquid glass
+  // Ambient translucent glass transition along the curved funnel (no white glare)
   clipPath(funnelPath) {
     drawRect(
       brush =
@@ -1645,9 +1567,9 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
           colorStops =
             arrayOf(
               0.00f to Color.Transparent,
-              0.40f to Color.White.copy(alpha = lerpF(0.28f, 0.24f, m)),
-              0.76f to Color.White.copy(alpha = lerpF(0.62f, 0.34f, m)),
-              1.00f to Color.White.copy(alpha = lerpF(0.88f, 0.46f, m)),
+              0.40f to accentColor.copy(alpha = lerpF(0.14f, 0.12f, m)),
+              0.76f to lerp(accentColor, Color.Black, 0.22f).copy(alpha = lerpF(0.24f, 0.20f, m)),
+              1.00f to lerp(accentColor, Color.Black, 0.28f).copy(alpha = lerpF(0.32f, 0.26f, m)),
             ),
           startX = funnelStart,
           endX = playedPx,
@@ -1684,9 +1606,9 @@ internal fun DrawScope.drawSlimGlassFunnelTip(
         colorStops =
           arrayOf(
             0.00f to Color.Transparent,
-            0.35f to (if (accentColor.luminance() < 0.35f) lerp(accentColor, Color.White, 0.25f) else Color.White).copy(alpha = 0.46f * m),
-            0.85f to (if (accentColor.luminance() < 0.35f) lerp(accentColor, Color.White, 0.16f) else Color.White).copy(alpha = 0.82f * m),
-            1.00f to (if (accentColor.luminance() < 0.35f) accentColor else Color.White).copy(alpha = 0.92f * m),
+            0.35f to accentColor.copy(alpha = 0.42f * m),
+            0.85f to accentColor.copy(alpha = 0.68f * m),
+            1.00f to accentColor.copy(alpha = 0.82f * m),
           ),
         startX = funnelStart,
         endX = playedPx,
@@ -2425,16 +2347,15 @@ private fun DrawScope.drawSlimGlassLeadingFade(
   )
 
   clipPath(clipPath) {
-    // Luminous frosted glass tip fading smoothly leftward into the solid played bar
+    // Subtle ambient glass depth fading smoothly leftward into the solid played bar
     drawRect(
       brush =
         Brush.horizontalGradient(
           colorStops =
             arrayOf(
               0.00f to Color.Transparent,
-              0.42f to Color.White.copy(alpha = 0.22f),
-              0.78f to Color.White.copy(alpha = 0.56f),
-              1.00f to Color.White.copy(alpha = 0.84f),
+              0.55f to Color.Black.copy(alpha = 0.10f),
+              1.00f to Color.Black.copy(alpha = 0.24f),
             ),
           startX = fadeStart,
           endX = playedPx,
@@ -2442,48 +2363,6 @@ private fun DrawScope.drawSlimGlassLeadingFade(
       topLeft = Offset(fadeStart, centerY - outerRadius),
       size = Size(fadeWidth, height),
     )
-    // Curved top specular glass sheen fading into the solid line
-    drawRect(
-      brush =
-        Brush.horizontalGradient(
-          colorStops =
-            arrayOf(
-              0.00f to Color.Transparent,
-              0.50f to Color.White.copy(alpha = 0.28f),
-              1.00f to Color.White.copy(alpha = 0.68f),
-            ),
-          startX = fadeStart,
-          endX = playedPx,
-        ),
-      topLeft = Offset(fadeStart, centerY - outerRadius),
-      size = Size(fadeWidth, height * 0.46f),
-    )
-    // Subtle refractive bottom rim near the tip
-    val rimH = 1.dp.toPx().coerceAtLeast(1f)
-    drawRect(
-      brush =
-        Brush.horizontalGradient(
-          colorStops =
-            arrayOf(
-              0.00f to Color.Transparent,
-              0.60f to Color.White.copy(alpha = 0.16f),
-              1.00f to Color.White.copy(alpha = 0.42f),
-            ),
-          startX = fadeStart,
-          endX = playedPx,
-        ),
-      topLeft = Offset(fadeStart, centerY + outerRadius - rimH),
-      size = Size(fadeWidth, rimH),
-    )
-    if (playedPx < totalWidth - 0.5f) {
-      val edgeW = 1.2.dp.toPx().coerceAtLeast(1f)
-      drawLine(
-        color = Color.White.copy(alpha = 0.82f),
-        start = Offset(playedPx - edgeW * 0.5f, centerY - outerRadius),
-        end = Offset(playedPx - edgeW * 0.5f, centerY + outerRadius),
-        strokeWidth = edgeW,
-      )
-    }
   }
 }
 
@@ -3115,21 +2994,21 @@ fun StandardSeekbar(
   val glassAccentColor = MaterialTheme.colorScheme.primary
   val opticalTrackHeight = with(LocalDensity.current) { baseTrackHeight.toPx() } * heightFraction
   val opticalCenterY = with(LocalDensity.current) { thumbHeight.toPx() / 2f }
-  val glassTrackBrush = remember(glassSurfaceColor, glassOpacity, glassHighlight, glassDepth, opticalTrackHeight, opticalCenterY) {
+  val glassTrackBrush = remember(glassSurfaceColor, glassAccentColor, glassOpacity, glassHighlight, glassDepth, opticalTrackHeight, opticalCenterY) {
     Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = (glassHighlight * 0.34f).coerceIn(0f, 0.34f)),
-        glassSurfaceColor.copy(alpha = glassOpacity * 0.22f),
+        glassAccentColor.copy(alpha = (glassOpacity * 0.18f).coerceIn(0.06f, 0.20f)),
+        glassSurfaceColor.copy(alpha = glassOpacity * 0.18f),
         Color.Black.copy(alpha = GlassControlPolicy.shadowAlpha(glassDepth, true)),
       ),
       startY = opticalCenterY - opticalTrackHeight / 2f,
       endY = opticalCenterY + opticalTrackHeight / 2f,
     )
   }
-  val glassTrackBorderBrush = remember(glassHighlight, glassDepth, opticalTrackHeight, opticalCenterY) {
+  val glassTrackBorderBrush = remember(glassAccentColor, glassHighlight, glassDepth, opticalTrackHeight, opticalCenterY) {
     Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = (0.18f + glassHighlight * 0.46f).coerceAtMost(1f)),
+        glassAccentColor.copy(alpha = (0.20f + glassHighlight * 0.24f).coerceAtMost(0.46f)),
         Color.Transparent,
         Color.Black.copy(alpha = GlassControlPolicy.shadowAlpha(glassDepth, true)),
       ),
@@ -3138,32 +3017,19 @@ fun StandardSeekbar(
     )
   }
   val lightGlassThumb = glassAccentColor.luminance() < 0.35f
-  val glassThumbBaseColor =
-    if (lightGlassThumb) {
-      Color.White.copy(alpha = 0.94f)
-    } else {
-      Color.White.copy(alpha = 0.84f)
-    }
+  val glassThumbBaseColor = glassAccentColor.copy(alpha = if (lightGlassThumb) 0.22f else 0.26f)
   val glassThumbBrush = remember(glassAccentColor, glassHighlight, glassDepth, lightGlassThumb) {
     Brush.verticalGradient(
-      if (lightGlassThumb) {
-        listOf(
-          glassAccentColor.copy(alpha = 0.46f),
-          lerp(Color.White, glassAccentColor, 0.12f).copy(alpha = 0.72f),
-          glassAccentColor.copy(alpha = 0.78f),
-        )
-      } else {
-        listOf(
-          Color.White.copy(alpha = 0.96f),
-          Color.White.copy(alpha = 0.66f),
-          Color.White.copy(alpha = 0.86f),
-        )
-      },
+      listOf(
+        glassAccentColor.copy(alpha = if (lightGlassThumb) 0.42f else 0.50f),
+        glassAccentColor.copy(alpha = 0.16f),
+        lerp(glassAccentColor, Color.Black, 0.24f).copy(alpha = if (lightGlassThumb) 0.52f else 0.46f),
+      ),
     )
   }
-  val glassThumbHighlightBrush = remember(glassHighlight) {
+  val glassThumbHighlightBrush = remember(glassAccentColor, glassHighlight) {
     Brush.radialGradient(
-      listOf(Color.White.copy(alpha = glassHighlight * 0.42f), Color.Transparent),
+      listOf(glassAccentColor.copy(alpha = (glassHighlight * 0.14f).coerceIn(0f, 0.14f)), Color.Transparent),
     )
   }
 
