@@ -727,12 +727,26 @@ fun BrowserGlassSurface(
             drawLayer(lens)
           }
           drawRoundRect(tint.copy(alpha = if (hasScene) film * (if (selected) 0.24f else 0.20f) else 0.70f), cornerRadius = CornerRadius(radius))
+          if (!darkTheme && hasScene) {
+            // iOS-style light satin frosted floor: keeps dark onSurface icons/labels crisp
+            // even when pitch-black video thumbnails scroll directly underneath the nav pill.
+            val lightVeil = androidx.compose.ui.graphics.lerp(Color.White, tint, if (selected) 0.14f else 0.26f)
+            val lightVeilAlpha = if (selected) 0.76f else 0.62f
+            drawRoundRect(lightVeil.copy(alpha = lightVeilAlpha), cornerRadius = CornerRadius(radius))
+          }
           drawRoundRect(Brush.verticalGradient(listOf(
-            Color.White.copy(alpha = if (selected) 0.16f + glow * 0.24f else 0.06f + glow * 0.10f),
+            Color.White.copy(alpha = if (!darkTheme) (if (selected) 0.34f else 0.22f) else if (selected) 0.16f + glow * 0.24f else 0.06f + glow * 0.10f),
             Color.Transparent,
-            Color.Black.copy(alpha = if (selected) 0.10f else 0.08f),
+            if (!darkTheme) Color.Transparent else Color.Black.copy(alpha = if (selected) 0.10f else 0.08f),
           )), cornerRadius = CornerRadius(radius))
           val rimPx = if (BetterGlassProfile.active) BetterGlassProfile.RIM_WIDTH_DP.dp.toPx() else 1.dp.toPx()
+          if (!darkTheme) {
+            drawRoundRect(
+              Color(0xFF0F172A).copy(alpha = if (selected) 0.12f else 0.10f),
+              cornerRadius = CornerRadius(radius),
+              style = Stroke(0.75.dp.toPx()),
+            )
+          }
           if (BetterGlassProfile.active) {
             drawRoundRect(edge, cornerRadius = CornerRadius(radius), style = Stroke(rimPx))
           } else {

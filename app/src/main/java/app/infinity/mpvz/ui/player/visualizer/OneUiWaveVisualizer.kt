@@ -99,6 +99,8 @@ internal fun WaveVisualizerOverlay(
   progressProvider: () -> Float,
   trackHeight: Dp,
   wavyTrackAmplitudePx: Float = 0f,
+  wavyPhaseOffsetProvider: () -> Float = { 0f },
+  wavyHeightFractionProvider: () -> Float = { 1f },
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -249,10 +251,41 @@ internal fun WaveVisualizerOverlay(
     if (width <= 0f) return@Canvas
 
     val trackHalf = trackHeight.toPx() / 2f
-    val trackTop = centerY - trackHalf - wavyTrackAmplitudePx
     val progress = progressProvider().coerceIn(0f, 1f)
     val waveEnd = (width * progress).coerceIn(0f, width)
     val twoPi = (2.0 * PI).toFloat()
+    val wavyPhase = wavyPhaseOffsetProvider()
+    val wavyHeightFrac = wavyHeightFractionProvider().coerceIn(0f, 1f)
+    val wavyActive = wavyTrackAmplitudePx > 0.01f && wavyHeightFrac > 0.005f
+    val wavyLength = 80f
+    val wavyHalfLen = wavyLength / 2f
+    val wavyTransitionLen = 1.5f * wavyLength
+    val wavyStart = -wavyPhase - wavyHalfLen
+    val trackTop = centerY - trackHalf
+    val flatBaseline = trackTop + min(trackHalf, 1.5.dp.toPx())
+    val wavyTuckPx = min(trackHalf * 0.45f, 0.9.dp.toPx())
+
+    fun wavyAmpAt(x: Float, sign: Float): Float {
+      val coeff = ((waveEnd + wavyTransitionLen / 2f - x) / wavyTransitionLen).coerceIn(0f, 1f)
+      return sign * wavyHeightFrac * wavyTrackAmplitudePx * coeff
+    }
+
+    // Exact Hermite contour matching SquigglySeekbar's cubicTo segments so glass waves
+    // hug every peak and trough with zero gap and never bleed underneath the wavy stroke.
+    fun baselineYAt(x: Float): Float {
+      if (!wavyActive) return flatBaseline
+      val segFloat = (x - wavyStart) / wavyHalfLen
+      val segIdx = kotlin.math.floor(segFloat.toDouble()).toInt()
+      val t = (segFloat - segIdx).coerceIn(0f, 1f)
+      val x0 = wavyStart + segIdx * wavyHalfLen
+      val x1 = x0 + wavyHalfLen
+      val sign0 = if (segIdx % 2 == 0) 1f else -1f
+      val y0 = centerY + wavyAmpAt(x0, sign0)
+      val y1 = centerY + wavyAmpAt(x1, -sign0)
+      val hermite = t * t * (3f - 2f * t)
+      val waveCenterY = y0 + (y1 - y0) * hermite
+      return waveCenterY - trackHalf + wavyTuckPx
+    }
 
     fun smoothstep(value: Float): Float {
       val clamped = value.coerceIn(0f, 1f)
@@ -272,7 +305,8 @@ internal fun WaveVisualizerOverlay(
       liftScale: Float,
       beatLift: Float,
     ) {
-      val availableLift = (trackTop - 1.dp.toPx()).coerceAtLeast(0f)
+      val highestCrestBase = if (wavyActive) (centerY - trackHalf - wavyTrackAmplitudePx * wavyHeightFrac) else trackTop
+      val availableLift = (highestCrestBase - 1.dp.toPx()).coerceAtLeast(0f)
       val lift = min((baseLift * liftScale + beatLift) * amplitudeFraction, availableLift)
       val joinInset = trackHalf.coerceAtLeast(1.dp.toPx())
       val ribbonStart = joinInset.coerceAtMost(waveEnd / 2f)
@@ -284,16 +318,19 @@ internal fun WaveVisualizerOverlay(
         val edgeOut = smoothstep((ribbonEnd - x) / (wavelength * 0.55f))
         val envelope = edgeIn * edgeOut
         val undulation = 0.60f + 0.40f * sin((x / wavelength) * twoPi - phase)
-        return trackTop - lift * undulation * envelope
+        val anchorY = if (wavyActive) min(highestCrestBase, baselineYAt(x)) else trackTop
+        val targetY = anchorY - lift * undulation * envelope
+        return min(targetY, baselineYAt(x)).coerceAtLeast(0f)
       }
 
       val step = 1.dp.toPx().coerceAtLeast(1f)
-      val baseline = if (wavyTrackAmplitudePx > 0f) trackTop else trackTop + min(trackHalf, 1.5.dp.toPx())
-      val topY = (trackTop - lift).coerceAtLeast(0f)
+      val maxBaseline = if (wavyActive) (centerY - trackHalf + wavyTrackAmplitudePx * wavyHeightFrac + wavyTuckPx) else flatBaseline
+      val topY = (highestCrestBase - lift).coerceAtLeast(0f)
+      val startBaseY = baselineYAt(ribbonStart)
       val startY = ribbonTop(ribbonStart)
 
       path.reset()
-      path.moveTo(ribbonStart, baseline)
+      path.moveTo(ribbonStart, startBaseY)
       path.lineTo(ribbonStart, startY)
       crestPath.reset()
       crestPath.moveTo(ribbonStart, startY)
@@ -304,7 +341,17 @@ internal fun WaveVisualizerOverlay(
         path.lineTo(x, y)
         crestPath.lineTo(x, y)
       }
-      path.lineTo(ribbonEnd, baseline)
+      if (wavyActive) {
+        // Trace the bottom edge backwards along the exact top contour of the wavy seekbar.
+        var bx = ribbonEnd
+        path.lineTo(bx, baselineYAt(bx))
+        while (bx > ribbonStart) {
+          bx = (bx - step).coerceAtLeast(ribbonStart)
+          path.lineTo(bx, baselineYAt(bx))
+        }
+      } else {
+        path.lineTo(ribbonEnd, flatBaseline)
+      }
       path.close()
 
       val glassTop: Color
@@ -313,30 +360,26 @@ internal fun WaveVisualizerOverlay(
       val glassBottom: Color
       val rimColor: Color
       val depthShadowColor: Color
+      val sheenColor: Color
       if (isLightSurface) {
-        val luma = tint.luminance()
-        val vivid =
-          Color(
-            red = (luma + (tint.red - luma) * 1.75f).coerceIn(0f, 1f),
-            green = (luma + (tint.green - luma) * 1.75f).coerceIn(0f, 1f),
-            blue = (luma + (tint.blue - luma) * 1.75f).coerceIn(0f, 1f),
-            alpha = 1f,
-          )
-        val vividLuma = vivid.luminance()
-        val darkenScale = if (vividLuma > 0.42f) (0.42f / vividLuma).coerceIn(0.48f, 0.86f) else 1f
-        val deepJewel =
-          Color(
-            red = (vivid.red * darkenScale).coerceIn(0f, 1f),
-            green = (vivid.green * darkenScale).coerceIn(0f, 1f),
-            blue = (vivid.blue * (darkenScale * 1.04f).coerceAtMost(1f)).coerceIn(0f, 1f),
-            alpha = 1f,
-          )
-        glassTop = lerp(deepJewel, Color.White, 0.14f).copy(alpha = (topAlpha + 0.18f).coerceAtMost(0.76f))
-        glassMid = deepJewel.copy(alpha = (midAlpha + 0.18f).coerceAtMost(0.62f))
-        glassCore = lerp(deepJewel, Color.Black, 0.28f).copy(alpha = (bottomAlpha + 0.16f).coerceAtMost(0.74f))
-        glassBottom = lerp(deepJewel, Color.Black, 0.18f).copy(alpha = (bottomAlpha + 0.10f).coerceAtMost(0.66f))
-        rimColor = lerp(deepJewel, Color.Black, 0.16f).copy(alpha = (rimAlpha * 0.96f).coerceIn(0.62f, 0.90f))
-        depthShadowColor = lerp(deepJewel, Color.Black, 0.55f).copy(alpha = 0.24f)
+        // Luminous color-tinted ambient glass for light mode: vivid HSV hue without black mud.
+        val hsv = FloatArray(3)
+        android.graphics.Color.RGBToHSV(
+          (tint.red * 255f).toInt().coerceIn(0, 255),
+          (tint.green * 255f).toInt().coerceIn(0, 255),
+          (tint.blue * 255f).toInt().coerceIn(0, 255),
+          hsv,
+        )
+        hsv[1] = (hsv[1] * 1.38f).coerceIn(0.46f, 0.90f)
+        hsv[2] = hsv[2].coerceIn(0.58f, 0.88f)
+        val ambientTint = Color(android.graphics.Color.HSVToColor(hsv))
+        glassTop = lerp(ambientTint, Color.White, 0.34f).copy(alpha = (topAlpha * 0.92f).coerceIn(0.32f, 0.50f))
+        glassMid = ambientTint.copy(alpha = (midAlpha * 0.78f).coerceIn(0.18f, 0.32f))
+        glassCore = lerp(ambientTint, Color.White, 0.08f).copy(alpha = (bottomAlpha * 0.86f).coerceIn(0.30f, 0.46f))
+        glassBottom = ambientTint.copy(alpha = (bottomAlpha * 0.94f).coerceIn(0.36f, 0.54f))
+        rimColor = lerp(ambientTint, Color.White, 0.22f).copy(alpha = (rimAlpha * 0.92f).coerceIn(0.54f, 0.82f))
+        depthShadowColor = ambientTint.copy(alpha = 0.16f)
+        sheenColor = lerp(ambientTint, Color.White, 0.52f).copy(alpha = 0.20f)
       } else {
         glassTop = lerp(tint, Color.White, 0.30f).copy(alpha = (topAlpha + 0.12f).coerceAtMost(0.72f))
         glassMid = tint.copy(alpha = (midAlpha + 0.14f).coerceAtMost(0.56f))
@@ -344,9 +387,10 @@ internal fun WaveVisualizerOverlay(
         glassBottom = lerp(tint, Color.Black, 0.16f).copy(alpha = (bottomAlpha + 0.10f).coerceAtMost(0.64f))
         rimColor = lerp(tint, Color.White, 0.66f).copy(alpha = (rimAlpha + 0.08f).coerceAtMost(0.94f))
         depthShadowColor = Color.Black.copy(alpha = 0.28f)
+        sheenColor = Color.White.copy(alpha = 0.26f)
       }
 
-      // Soft depth shadow along each wave silhouette so stacked glass ribbons separate in 3D
+      // Soft ambient halo along each wave silhouette so stacked glass ribbons separate in 3D
       drawPath(
         path = crestPath,
         color = depthShadowColor,
@@ -370,18 +414,18 @@ internal fun WaveVisualizerOverlay(
                 1.00f to glassBottom,
               ),
             startY = topY,
-            endY = baseline,
+            endY = maxBaseline,
           ),
       )
 
-      // Tight upper glass specular refraction + subtle lower inner depth shadow
-      val layerH = (baseline - topY).coerceAtLeast(1f)
-      val sheenHeight = layerH * (if (isLightSurface) 0.24f else 0.34f)
+      // Tight upper glass refraction + subtle lower inner ambient depth
+      val layerH = (maxBaseline - topY).coerceAtLeast(1f)
+      val sheenHeight = layerH * (if (isLightSurface) 0.26f else 0.34f)
       clipPath(path) {
         drawRect(
           brush =
             Brush.verticalGradient(
-              colors = listOf(Color.White.copy(alpha = if (isLightSurface) 0.28f else 0.26f), Color.Transparent),
+              colors = listOf(sheenColor, Color.Transparent),
               startY = topY,
               endY = topY + sheenHeight,
             ),
@@ -392,11 +436,11 @@ internal fun WaveVisualizerOverlay(
         drawRect(
           brush =
             Brush.verticalGradient(
-              colors = listOf(Color.Transparent, depthShadowColor.copy(alpha = if (isLightSurface) 0.22f else 0.28f)),
-              startY = baseline - innerDepthH,
-              endY = baseline,
+              colors = listOf(Color.Transparent, depthShadowColor.copy(alpha = if (isLightSurface) 0.16f else 0.28f)),
+              startY = maxBaseline - innerDepthH,
+              endY = maxBaseline,
             ),
-          topLeft = Offset(ribbonStart, baseline - innerDepthH),
+          topLeft = Offset(ribbonStart, maxBaseline - innerDepthH),
           size = Size(ribbonEnd - ribbonStart, innerDepthH),
         )
       }

@@ -777,8 +777,8 @@ private fun ExpressivePillNavigationBar(
         )
         val deformMag = kotlin.math.abs(lensGeometry.deformation).coerceIn(0f, 1f)
         val accentTint = CleanFrostedGlassPolicy.vibrantAccent(MaterialTheme.colorScheme.primary, darkTheme)
-        val dropletFillTop = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
-        val dropletFillBottom = if (darkTheme) accentTint.copy(alpha = 0.18f) else accentTint.copy(alpha = 0.12f)
+        val dropletFillTop = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.84f)
+        val dropletFillBottom = if (darkTheme) accentTint.copy(alpha = 0.18f) else androidx.compose.ui.graphics.lerp(Color.White, accentTint, 0.14f).copy(alpha = 0.74f)
         val dropletRimTop = Color.White.copy(alpha = if (darkTheme) 0.34f else 0.90f)
         val dropletRimBottom = Color.White.copy(alpha = if (darkTheme) 0.08f else 0.30f)
         Box(

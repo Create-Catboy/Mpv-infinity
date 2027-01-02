@@ -34,7 +34,7 @@ class ReferenceUiRollbackContractTest {
       // Native follow-up: loading-ahead does not show a buffering spinner while Media3 is playing.
       "app/src/main/java/app/infinity/mpvz/ui/player/controls/PlayerControls.kt" to "b0bd968714b76a6ef3b12eb0da34bbdb947fa88df685e821b7da1a496bdd11d7" /* Decoder sheet shows only concrete engines; the per-video override reset action was removed at the user's request (engine selection itself is unchanged). Legacy catalog playback flag removed from player chrome; badge size and mpv named-color parser updates; translated overlay removed with the old cue translator; repeat/shuffle overlay reflects the real session state; compact lock button replaces the slide-to-unlock pill; statistics overlay raises gpu-next log level only while visible; Jellyfin chapter fallback derives the current chapter from playback position and seeks by chapter start when MPV reports no embedded chapters */,
       // Owner follow-up: music uses its legacy visual rail while video retains the global-glass path.
-      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "1fcf085bbd562b26ff799ab5ae686c2af90684c60e171bdd922ac07974026a39",
+      "app/src/main/java/app/infinity/mpvz/ui/player/controls/components/Seekbar.kt" to "4e577c8ad9653514722180b134d0091f1f86bf1e08f98f86af150d5f16624d76",
       // Build 1910: shared rimLight/thick-surface routing is intentionally owned by this stream.
       // Build 1910 integration: union of the rim-light routing and thickSurface stream edits.
       // Owner follow-up: rounded player panes preserve the press shadow and inherit global glass tuning.
@@ -842,7 +842,7 @@ half4 main(float2 p) {
     // mpvRx Profile tab: a fifth navigation entry joins the pill, changing the fingerprint again.
     // Glass nav contrast fix: use onSurface on the translucent glass pill (black in light, white in dark).
     // Elastic nav pill sync fix: keep tab widths synced with animated visualPosition and cap stretch to 16dp.
-    assertEquals("6358a158ad93bee7de629bc6da5d08ba1660fd8ca7b5d5f5b8b1091c5c046161", sha(navBody))
+    assertEquals("bffddecc1593fcc403a7a1fb9e734691653db6429d93143fae79e82c1024ea88", sha(navBody))
     val scene = read("app/src/main/java/app/infinity/mpvz/ui/theme/BrowserGlassScene.kt")
     val lensStart = scene.indexOf("internal const val BROWSER_LENS")
     val q = scene.indexOf("\"\"\"", lensStart)
