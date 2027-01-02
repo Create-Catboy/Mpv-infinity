@@ -1052,17 +1052,17 @@ private fun seekbarLiquidGlassBodyColors(
 ): List<Color> =
   if (lightGlass) {
     listOf(
-      Color.White.copy(alpha = lerpF(0.98f, 0.70f, m) * a),
-      lerp(Color.White, accentColor, 0.14f).copy(alpha = lerpF(0.90f, 0.44f, m) * a),
-      lerp(Color.White, accentColor, 0.32f).copy(alpha = lerpF(0.86f, 0.36f, m) * a),
-      lerp(Color.White, accentColor, 0.16f).copy(alpha = lerpF(0.94f, 0.52f, m) * a),
+      lerp(Color.White, accentColor, 0.06f).copy(alpha = lerpF(0.96f, 0.62f, m) * a),
+      lerp(Color.White, accentColor, 0.22f).copy(alpha = lerpF(0.88f, 0.38f, m) * a),
+      lerp(Color.White, accentColor, 0.38f).copy(alpha = lerpF(0.84f, 0.34f, m) * a),
+      lerp(Color.White, accentColor, 0.14f).copy(alpha = lerpF(0.92f, 0.52f, m) * a),
     )
   } else {
     listOf(
-      baseColor.copy(alpha = lerpF(if (glassEnabled) 0.96f else 1f, 0.58f, m) * a),
-      lerp(baseColor, accentColor, 0.20f).copy(alpha = lerpF(if (glassEnabled) 0.84f else 1f, 0.34f, m) * a),
-      lerp(Color.Black, accentColor, 0.42f).copy(alpha = lerpF(if (glassEnabled) 0.78f else 1f, 0.32f, m) * a),
-      lerp(baseColor, accentColor, 0.16f).copy(alpha = lerpF(if (glassEnabled) 0.90f else 1f, 0.46f, m) * a),
+      baseColor.copy(alpha = lerpF(if (glassEnabled) 0.94f else 1f, 0.48f, m) * a),
+      lerp(baseColor, accentColor, 0.22f).copy(alpha = lerpF(if (glassEnabled) 0.82f else 1f, 0.28f, m) * a),
+      lerp(Color.Black, accentColor, 0.44f).copy(alpha = lerpF(if (glassEnabled) 0.76f else 1f, 0.32f, m) * a),
+      lerp(baseColor, accentColor, 0.18f).copy(alpha = lerpF(if (glassEnabled) 0.88f else 1f, 0.42f, m) * a),
     )
   }
 
@@ -1075,15 +1075,15 @@ private fun seekbarLiquidGlassRimColors(
 ): List<Color> =
   if (lightGlass) {
     listOf(
-      Color.White.copy(alpha = lerpF(0.85f, 0.96f, m) * a),
-      accentColor.copy(alpha = lerpF(0.56f, 0.78f, m) * a),
-      accentColor.copy(alpha = lerpF(0.84f, 0.94f, m) * a),
+      accentColor.copy(alpha = lerpF(0.48f, 0.62f, m) * a),
+      accentColor.copy(alpha = lerpF(0.68f, 0.80f, m) * a),
+      accentColor.copy(alpha = lerpF(0.84f, 0.92f, m) * a),
     )
   } else {
     listOf(
-      Color.White.copy(alpha = lerpF(0.96f, 0.98f, m) * a),
-      baseColor.copy(alpha = lerpF(0.68f, 0.56f, m) * a),
-      lerp(baseColor, accentColor, 0.30f).copy(alpha = lerpF(0.52f, 0.64f, m) * a),
+      Color.White.copy(alpha = lerpF(0.92f, 0.94f, m) * a),
+      baseColor.copy(alpha = lerpF(0.64f, 0.54f, m) * a),
+      lerp(baseColor, accentColor, 0.32f).copy(alpha = lerpF(0.50f, 0.62f, m) * a),
     )
   }
 
@@ -1144,26 +1144,6 @@ internal fun DrawScope.drawNormalSeekbarMorphKnob(
     size = pillSize,
     cornerRadius = corner,
   )
-  // Subtle inner specular lens sheen for extra liquid glass depth.
-  if (m > 0.05f) {
-    val inset = 1.6.dp.toPx()
-    if (w > inset * 2.5f && h > inset * 2.5f) {
-      val innerCorner = CornerRadius((cornerR - inset * 0.6f).coerceAtLeast(1f))
-      drawRoundRect(
-        brush = Brush.verticalGradient(
-          colors = listOf(
-            Color.White.copy(alpha = (if (lightGlass) 0.52f else 0.42f) * m * a),
-            Color.Transparent,
-          ),
-          startY = topY + inset,
-          endY = topY + h * 0.58f,
-        ),
-        topLeft = Offset(topLeft.x + inset, topLeft.y + inset),
-        size = Size(w - inset * 2f, h - inset * 2f),
-        cornerRadius = innerCorner,
-      )
-    }
-  }
   drawRoundRect(
     brush = Brush.verticalGradient(colors = rimColors, startY = topY, endY = bottomY),
     topLeft = topLeft,
@@ -1225,24 +1205,6 @@ internal fun DrawScope.drawStandardSeekbarMorphKnob(
     size = rectSize,
     cornerRadius = corner,
   )
-  if (m > 0.05f) {
-    val inset = 1.4.dp.toPx()
-    if (w > inset * 2.5f && h > inset * 2.5f) {
-      drawRoundRect(
-        brush = Brush.verticalGradient(
-          colors = listOf(
-            Color.White.copy(alpha = (if (lightGlass) 0.50f else 0.40f) * m * a),
-            Color.Transparent,
-          ),
-          startY = topY + inset,
-          endY = topY + h * 0.58f,
-        ),
-        topLeft = Offset(topLeft.x + inset, topLeft.y + inset),
-        size = Size(w - inset * 2f, h - inset * 2f),
-        cornerRadius = CornerRadius((cornerR - inset * 0.6f).coerceAtLeast(1f)),
-      )
-    }
-  }
   drawRoundRect(
     brush = Brush.verticalGradient(colors = rimColors, startY = topY, endY = bottomY),
     topLeft = topLeft,
